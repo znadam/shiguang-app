@@ -894,10 +894,13 @@ body {
                         <button type="button" class="btn btn-primary btn-sm" id="generateScheduleBtn">
                             ✨ 一键智能排今天
                         </button>
-                        <button type="button" class="btn btn-accent btn-sm" id="pushEveningBtn">
-                            🔔 推今晚菜单到手机
+                        <button type="button" class="btn btn-accent btn-sm" id="exportCalendarBtn">
+                            📅 导入iPhone日历提醒
                         </button>
                     </div>
+                    <button type="button" class="btn btn-soft btn-sm btn-block" id="pushEveningBtn" style="margin-top: 8px;">
+                        🔔 立即通过 Bark 推今晚防刷手机菜单
+                    </button>
                 </div>
 
                 <div id="scheduleTimeline"></div>
@@ -1086,6 +1089,21 @@ body {
                         <button type="button" class="btn btn-primary btn-sm" id="saveBarkBtn">保存 Bark</button>
                         <button type="button" class="btn btn-accent btn-sm" id="testBarkBtn">发一条测试通知</button>
                     </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title-row">
+                        <h2 class="card-title">每晚自动弹窗设置（1分钟搞定）</h2>
+                        <span class="card-hint">锁屏也能准时跳出</span>
+                    </div>
+                    <div class="form-help" style="margin-top: 0; line-height: 1.75;">
+                        1. 打开 iPhone 自带「快捷指令」→ 底部「自动化」→ 右上角「+」→ 选「特定时间」（如每天 20:05）→ 选「立即运行」。<br />
+                        2. 添加操作「显示通知」，填入：安安睡啦，去拾光挑一件15分钟小事做完再刷手机。<br />
+                        3. 如需具体任务到点响铃，每天排完程点今日页的「📅 导入iPhone日历提醒」即可。
+                    </div>
+                    <button type="button" class="btn btn-soft btn-sm btn-block" id="copyAppUrlBtn" style="margin-top: 10px;">
+                        📋 复制拾光链接（供快捷指令使用）
+                    </button>
                 </div>
 
                 <div class="card">
@@ -1591,6 +1609,108 @@ body {
         }];
     }
 
+    function escapeIcsText(str) {
+        return String(str || "")
+            .replace(/\\/g, "\\\\")
+            .replace(/;/g, "\\;")
+            .replace(/,/g, "\\,")
+            .replace(/\r?\n/g, "\\n");
+    }
+
+    function parseTimeRangeForToday(timeStr, slot, durationMin) {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, "0");
+        const d = String(now.getDate()).padStart(2, "0");
+        const datePrefix = `${y}${m}${d}`;
+
+        const matches = String(timeStr || "").match(/(\d{1,2}):(\d{2})/g);
+        let startH = 20;
+        let startM = 10;
+        if (matches && matches.length >= 1) {
+            const parts = matches[0].split(":");
+            startH = Number(parts[0]);
+            startM = Number(parts[1]);
+        } else if (slot === "work_gap") {
+            startH = 10;
+            startM = 15;
+        } else if (slot === "noon") {
+            startH = 12;
+            startM = 45;
+        }
+
+        const startDate = new Date(y, now.getMonth(), now.getDate(), startH, startM, 0);
+        let endDate = new Date(startDate.getTime() + (Number(durationMin) || 20) * 60000);
+        if (matches && matches.length >= 2) {
+            const endParts = matches[1].split(":");
+            const candidateEnd = new Date(y, now.getMonth(), now.getDate(), Number(endParts[0]), Number(endParts[1]), 0);
+            if (candidateEnd > startDate) {
+                endDate = candidateEnd;
+            }
+        }
+
+        const fmt = (dt) => {
+            const hh = String(dt.getHours()).padStart(2, "0");
+            const mm = String(dt.getMinutes()).padStart(2, "0");
+            return `${datePrefix}T${hh}${mm}00`;
+        };
+        return { dtStart: fmt(startDate), dtEnd: fmt(endDate) };
+    }
+
+    function downloadIcsForItems(items, filename) {
+        if (!items.length) {
+            showToast("今天没有待完成的任务可导入日历");
+            return;
+        }
+        const now = new Date();
+        const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+        const lines = [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:-//ShiGuang//Personal Schedule v3//CN",
+            "CALSCALE:GREGORIAN",
+            "METHOD:PUBLISH"
+        ];
+
+        items.forEach((item, idx) => {
+            const { dtStart, dtEnd } = parseTimeRangeForToday(item.time, item.slot, item.duration);
+            const summary = `【拾光】${item.title}`;
+            const desc = `预计 ${item.duration || 15} 分钟 · 放下手机先做完这一件就算赢！`;
+            lines.push(
+                "BEGIN:VEVENT",
+                `UID:shiguang-${getTodayStr()}-${idx}-${item.id}@shiguang.app`,
+                `DTSTAMP:${stamp}`,
+                `DTSTART:${dtStart}`,
+                `DTEND:${dtEnd}`,
+                `SUMMARY:${escapeIcsText(summary)}`,
+                `DESCRIPTION:${escapeIcsText(desc)}`,
+                "BEGIN:VALARM",
+                "TRIGGER:-PT5M",
+                "ACTION:DISPLAY",
+                `DESCRIPTION:${escapeIcsText(`5分钟后开始：${item.title}`)}`,
+                "END:VALARM",
+                "BEGIN:VALARM",
+                "TRIGGER:PT0M",
+                "ACTION:DISPLAY",
+                `DESCRIPTION:${escapeIcsText(`到点啦！放下手机去做：${item.title}`)}`,
+                "END:VALARM",
+                "END:VEVENT"
+            );
+        });
+
+        lines.push("END:VCALENDAR");
+        const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        showToast(`已生成 ${items.length} 条日历提醒，请在弹出的日历中点「全部添加」📅`);
+    }
+
     async function sendBarkNotification(title, body) {
         const rawUrl = (state.settings.barkUrl || "").trim();
         if (!rawUrl) {
@@ -1762,6 +1882,7 @@ body {
                             </div>
                         </div>
                         <div class="task-actions">
+                            <button type="button" class="icon-btn" title="导入到 iPhone 日历提醒" data-action="ics-item" data-id="${item.id}">📅</button>
                             <button type="button" class="icon-btn" title="发送到手机 Bark 提醒" data-action="bark-item" data-id="${item.id}">🔔</button>
                             <button type="button" class="icon-btn" title="今天没空，顺延到明天" data-action="postpone-sched" data-id="${item.id}">⏭️</button>
                         </div>
@@ -2210,6 +2331,11 @@ body {
         // Schedule actions
         $("generateScheduleBtn").addEventListener("click", handleGenerateSchedule);
 
+        $("exportCalendarBtn").addEventListener("click", () => {
+            const pending = state.todaySchedule.filter((i) => !i.locked && !i.done && !i.postponed);
+            downloadIcsForItems(pending, `shiguang-${getTodayStr()}.ics`);
+        });
+
         $("pushEveningBtn").addEventListener("click", () => {
             const eveningTasks = state.todaySchedule
                 .filter((i) => !i.locked && !i.done && !i.postponed && i.slot === "golden_evening")
@@ -2230,6 +2356,11 @@ body {
                 toggleScheduleDone(id);
             } else if (action === "postpone-sched") {
                 postponeScheduleItem(id);
+            } else if (action === "ics-item") {
+                const item = state.todaySchedule.find((i) => i.id === id);
+                if (item) {
+                    downloadIcsForItems([item], `shiguang-task-${getTodayStr()}.ics`);
+                }
             } else if (action === "bark-item") {
                 const item = state.todaySchedule.find((i) => i.id === id);
                 if (item) {
@@ -2455,6 +2586,15 @@ body {
             state.settings.barkUrl = $("barkUrlInput").value.trim();
             saveState(state);
             sendBarkNotification("☀️ 拾光测试提醒", "连接成功！以后安安睡着后，我会温柔提醒你做一件小事。");
+        });
+
+        $("copyAppUrlBtn").addEventListener("click", () => {
+            const appUrl = "https://znadam.github.io/shiguang-app/";
+            navigator.clipboard?.writeText(appUrl).then(() => {
+                showToast("已复制拾光链接，去快捷指令粘贴即可");
+            }).catch(() => {
+                showToast(appUrl);
+            });
         });
 
         // Backup & Reset
