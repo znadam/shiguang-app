@@ -1,0 +1,2291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="拾光" />
+    <meta name="theme-color" content="#FAF8F5" />
+    <title>拾光 · 私人柔性日程</title>
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
+    <style>
+:root {
+    --bg: #FAF8F5;
+    --surface: #FFFFFF;
+    --surface-soft: #F3EFE9;
+    --text: #2B2A28;
+    --text-muted: #78736A;
+    --border: #E8E2D9;
+    --primary: #4A7A5E;
+    --primary-hover: #3D664E;
+    --primary-soft: #EBF3EE;
+    --accent: #D9824C;
+    --accent-soft: #FDF1E9;
+    --danger: #C95B5B;
+    --danger-soft: #FCEEEE;
+    --lock-bg: #F1EFEA;
+    --shadow-sm: 0 2px 8px rgba(43, 42, 40, 0.04);
+    --shadow-md: 0 6px 20px rgba(43, 42, 40, 0.07);
+    --radius-lg: 20px;
+    --radius-md: 14px;
+    --radius-sm: 10px;
+}
+
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    background: #EFECE6;
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.5;
+    min-height: 100vh;
+}
+
+.app-shell {
+    max-width: 480px;
+    margin: 0 auto;
+    min-height: 100vh;
+    background: var(--bg);
+    position: relative;
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.06);
+}
+
+.top-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(250, 248, 245, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid rgba(232, 226, 217, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.brand-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: var(--text);
+}
+
+.brand-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.mode-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    color: var(--primary);
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.2s ease;
+}
+
+.mode-badge:hover {
+    border-color: var(--primary);
+    transform: translateY(-1px);
+}
+
+.mode-badge.offline {
+    background: var(--surface-soft);
+    color: var(--text-muted);
+}
+
+.main-content {
+    padding: 16px 18px 24px;
+}
+
+.tab-view {
+    display: none;
+    animation: fadeIn 0.22s ease;
+}
+
+.tab-view.active {
+    display: block;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow-sm);
+}
+
+.card-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    gap: 8px;
+}
+
+.card-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.card-hint {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+/* Energy Selector */
+.energy-bar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.energy-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    color: var(--text);
+    border-radius: var(--radius-md);
+    padding: 10px 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    text-align: center;
+}
+
+.energy-btn:hover {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+}
+
+.energy-btn.active {
+    background: var(--primary);
+    color: #FFFFFF;
+    border-color: var(--primary);
+    box-shadow: 0 4px 12px rgba(74, 122, 94, 0.22);
+}
+
+.energy-btn small {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    opacity: 0.85;
+    margin-top: 2px;
+}
+
+/* Focus Hero Card */
+.focus-card {
+    background: linear-gradient(135deg, #4F7F63 0%, #3E6850 100%);
+    color: #FFFFFF;
+    border: none;
+    padding: 18px;
+    box-shadow: 0 10px 24px rgba(62, 104, 80, 0.2);
+}
+
+.focus-eyebrow {
+    font-size: 12px;
+    opacity: 0.88;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.focus-task-title {
+    font-size: 19px;
+    font-weight: 700;
+    margin: 0 0 6px;
+    line-height: 1.35;
+}
+
+.focus-meta {
+    font-size: 13px;
+    opacity: 0.9;
+    margin-bottom: 14px;
+}
+
+.focus-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    font-family: inherit;
+}
+
+.btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.btn-primary {
+    background: var(--primary);
+    color: #FFFFFF;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background: var(--primary-hover);
+}
+
+.btn-white {
+    background: #FFFFFF;
+    color: var(--primary);
+    flex: 1;
+}
+
+.btn-white:hover:not(:disabled) {
+    background: #F4F9F6;
+}
+
+.btn-ghost-white {
+    background: rgba(255, 255, 255, 0.16);
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.28);
+}
+
+.btn-ghost-white:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.26);
+}
+
+.btn-soft {
+    background: var(--surface-soft);
+    color: var(--text);
+    border-color: var(--border);
+}
+
+.btn-soft:hover:not(:disabled) {
+    background: #EAE4DB;
+}
+
+.btn-accent {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: rgba(217, 130, 76, 0.25);
+}
+
+.btn-accent:hover:not(:disabled) {
+    background: #FAE4D4;
+}
+
+.btn-sm {
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: 8px;
+}
+
+.btn-block {
+    width: 100%;
+}
+
+/* Schedule Timeline */
+.slot-group {
+    margin-bottom: 16px;
+}
+
+.slot-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin: 0 4px 8px;
+    letter-spacing: 0.3px;
+}
+
+.task-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 14px;
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    margin-bottom: 8px;
+    transition: all 0.18s ease;
+}
+
+.task-item:hover {
+    border-color: #D4CBBE;
+    box-shadow: var(--shadow-sm);
+}
+
+.task-item.done {
+    opacity: 0.62;
+    background: #FAF9F6;
+}
+
+.task-item.done .task-name {
+    text-decoration: line-through;
+    color: var(--text-muted);
+}
+
+.task-item.locked {
+    background: var(--lock-bg);
+    border-style: dashed;
+    border-color: #DCD6CC;
+}
+
+.check-circle {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    border-radius: 50%;
+    border: 2px solid #C8C0B4;
+    background: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    margin-top: 1px;
+    color: #FFFFFF;
+    font-size: 13px;
+    transition: all 0.18s ease;
+}
+
+.check-circle:hover {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+}
+
+.check-circle.checked {
+    background: var(--primary);
+    border-color: var(--primary);
+}
+
+.task-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.task-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    word-break: break-word;
+}
+
+.task-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 3px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--surface-soft);
+    color: var(--text-muted);
+}
+
+.tag-relax {
+    background: #EBF4EE;
+    color: #3E6F52;
+}
+
+.tag-focus {
+    background: #EEF2FA;
+    color: #3E5D9A;
+}
+
+.tag-chore {
+    background: #FDF1E9;
+    color: #B86532;
+}
+
+.tag-deadline {
+    background: var(--danger-soft);
+    color: var(--danger);
+}
+
+.task-actions {
+    display: flex;
+    gap: 4px;
+}
+
+.icon-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    transition: all 0.15s ease;
+}
+
+.icon-btn:hover {
+    background: var(--surface-soft);
+    color: var(--text);
+}
+
+/* Inbox & Forms */
+.input-area,
+.input-field,
+.select-field {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 11px 12px;
+    font-size: 14px;
+    font-family: inherit;
+    background: #FCFBF9;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.18s ease;
+}
+
+.input-area:focus,
+.input-field:focus,
+.select-field:focus {
+    border-color: var(--primary);
+    background: #FFFFFF;
+}
+
+.input-area {
+    resize: vertical;
+    min-height: 76px;
+}
+
+.chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 10px 0 12px;
+}
+
+.example-chip {
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--surface-soft);
+    color: var(--text-muted);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.example-chip:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+    background: var(--primary-soft);
+}
+
+.pill-tabs {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    margin-bottom: 12px;
+}
+
+.pill-tab {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+}
+
+.pill-tab:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.pill-tab.active {
+    background: var(--primary);
+    color: #FFFFFF;
+    border-color: var(--primary);
+}
+
+/* Stats & Growth */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.stat-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px;
+}
+
+.stat-value {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--primary);
+    line-height: 1.2;
+}
+
+.stat-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+.progress-track {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--surface-soft);
+    overflow: hidden;
+    margin: 8px 0;
+}
+
+.progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #588D6E, #D9824C);
+    transition: width 0.35s ease;
+}
+
+.chart-bars {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 8px;
+    align-items: end;
+    height: 110px;
+    padding-top: 12px;
+}
+
+.chart-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    height: 100%;
+    justify-content: flex-end;
+}
+
+.chart-bar {
+    width: 100%;
+    max-width: 28px;
+    border-radius: 8px 8px 4px 4px;
+    background: var(--primary-soft);
+    min-height: 8px;
+    transition: height 0.3s ease;
+    position: relative;
+}
+
+.chart-bar.has-val {
+    background: var(--primary);
+}
+
+.chart-day {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.report-box {
+    background: #FCFBF9;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    font-size: 13.5px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    color: var(--text);
+    margin-top: 12px;
+}
+
+/* Settings */
+.form-group {
+    margin-bottom: 12px;
+}
+
+.form-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 5px;
+    color: var(--text);
+}
+
+.form-help {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+.inline-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.inline-row > * {
+    flex: 1;
+}
+
+.boundary-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-soft);
+    margin-bottom: 8px;
+    gap: 8px;
+}
+
+/* Bottom Navigation */
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 480px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 8px 6px calc(10px + env(safe-area-inset-bottom));
+    z-index: 30;
+}
+
+.nav-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 0;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.18s ease;
+    font-family: inherit;
+}
+
+.nav-btn:hover {
+    color: var(--primary);
+}
+
+.nav-btn.active {
+    color: var(--primary);
+}
+
+.nav-icon {
+    font-size: 20px;
+    line-height: 1;
+}
+
+/* Toast */
+.toast {
+    position: fixed;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    background: rgba(43, 42, 40, 0.92);
+    color: #FFFFFF;
+    padding: 10px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s ease;
+    z-index: 50;
+    max-width: 90%;
+    text-align: center;
+}
+
+.toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+
+.empty-state {
+    text-align: center;
+    padding: 24px 12px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.stale-banner {
+    background: var(--accent-soft);
+    border: 1px solid rgba(217, 130, 76, 0.3);
+    color: #9A4E20;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 12.5px;
+    margin-bottom: 10px;
+}
+
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <header class="top-bar">
+            <div>
+                <h1 class="brand-title">拾光</h1>
+                <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
+            </div>
+            <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
+                本地智能模式
+            </button>
+        </header>
+
+        <main class="main-content">
+            <!-- TAB 1: 今日 -->
+            <section class="tab-view active" id="view-today">
+                <div class="card">
+                    <div class="card-title-row">
+                        <h2 class="card-title">此刻精力怎么样？</h2>
+                        <span class="card-hint">选完自动匹配轻松度</span>
+                    </div>
+                    <div class="energy-bar" id="energyBar">
+                        <button type="button" class="energy-btn" data-energy="high">
+                            ✨ 精力不错
+                            <small>可安排学习/正事</small>
+                        </button>
+                        <button type="button" class="energy-btn active" data-energy="medium">
+                            🌿 状态一般
+                            <small>常规节奏推进</small>
+                        </button>
+                        <button type="button" class="energy-btn" data-energy="low">
+                            🌙 带娃后疲惫
+                            <small>只推零门槛小事</small>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 此刻最适合做的一件事 -->
+                <div class="card focus-card" id="focusCard">
+                    <div class="focus-eyebrow">
+                        <span id="focusSlotLabel">此刻推荐 · 免决策</span>
+                        <span id="focusDurationLabel">约 15 分钟</span>
+                    </div>
+                    <h3 class="focus-task-title" id="focusTitle">正在为你挑一件最顺手的小事…</h3>
+                    <div class="focus-meta" id="focusMeta">不用想太多，做完这一件就算赢。</div>
+                    <div class="focus-actions">
+                        <button type="button" class="btn btn-white" id="focusDoneBtn">✓ 做完了</button>
+                        <button type="button" class="btn btn-ghost-white" id="focusSkipBtn">换一件 / 顺延</button>
+                    </div>
+                </div>
+
+                <!-- 排程操作栏 -->
+                <div class="card">
+                    <div class="card-title-row">
+                        <div>
+                            <h2 class="card-title">今日柔性时间表</h2>
+                            <div class="card-hint">推荐清单而非枷锁，被打断可一键顺延</div>
+                        </div>
+                    </div>
+                    <div class="inline-row" style="margin-top: 8px;">
+                        <button type="button" class="btn btn-primary btn-sm" id="generateScheduleBtn">
+                            ✨ 一键智能排今天
+                        </button>
+                        <button type="button" class="btn btn-accent btn-sm" id="pushEveningBtn">
+                            🔔 推今晚菜单到手机
+                        </button>
+                    </div>
+                </div>
+
+                <div id="scheduleTimeline"></div>
+            </section>
+
+            <!-- TAB 2: 闪念 & 任务库 -->
+            <section class="tab-view" id="view-inbox">
+                <div class="card">
+                    <div class="card-title-row">
+                        <h2 class="card-title">一句话闪念箱</h2>
+                        <span class="card-hint">随时记，不丢不焦虑</span>
+                    </div>
+                    <textarea
+                        id="quickInput"
+                        class="input-area"
+                        placeholder="打字或用 iPhone 语音输入，例如：&#10;「周五前要交复盘 PPT」&#10;「下个月去威海旅游，得提前规划」&#10;「晚上有空想贴新买的美甲」"
+                    ></textarea>
+                    <div class="chip-row">
+                        <button type="button" class="example-chip" data-example="周五前完成部门汇报PPT，大概需要1小时">+ PPT截止任务</button>
+                        <button type="button" class="example-chip" data-example="下个月准备去旅游，提前开始查攻略和订酒店">+ 旅游自动拆解</button>
+                        <button type="button" class="example-chip" data-example="晚上安安睡了后贴一下新买的美甲">+ 贴美甲</button>
+                        <button type="button" class="example-chip" data-example="记录一下：想了解一下最近好看的散文书，暂时先不排程">+ 仅记录念头</button>
+                    </div>
+                    <div class="inline-row">
+                        <button type="button" class="btn btn-primary" id="smartAddBtn">✨ 智能识别并收纳</button>
+                        <button type="button" class="btn btn-soft" id="noteOnlyBtn" style="flex: 0 0 auto;">仅存想法</button>
+                    </div>
+                </div>
+
+                <div class="pill-tabs" id="poolTabs">
+                    <button type="button" class="pill-tab active" data-pool="habit">每日习惯</button>
+                    <button type="button" class="pill-tab" data-pool="deadline">截止任务</button>
+                    <button type="button" class="pill-tab" data-pool="wish">愿望池</button>
+                    <button type="button" class="pill-tab" data-pool="idea">仅记录</button>
+                </div>
+
+                <div id="poolList"></div>
+            </section>
+
+            <!-- TAB 3: 成就与复盘 -->
+            <section class="tab-view" id="view-growth">
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <div class="stat-value" id="statTotalDone">0</div>
+                        <div class="stat-label">累计完成小事</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="statStreak">0 天</div>
+                        <div class="stat-label">连续点亮天数</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="statMinutes">0h</div>
+                        <div class="stat-label">攒下的专注时间</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="statWishesDone">0</div>
+                        <div class="stat-label">已落地的小愿望</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title-row">
+                        <h2 class="card-title">六级词汇进度（扇贝）</h2>
+                        <span class="card-hint" id="cet6Text">0 / 2500 词</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill" id="cet6Bar" style="width: 12%;"></div>
+                    </div>
+                    <div class="inline-row" style="margin-top: 8px;">
+                        <span class="card-hint" style="flex: 2;">目标：明年 2 月背完 · 每日 +20 新词</span>
+                        <button type="button" class="btn btn-soft btn-sm" id="addCet6Btn" style="flex: 0 0 auto;">+ 今日+20词</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title-row">
+                        <h2 class="card-title">近 7 天微光记录</h2>
+                        <span class="card-hint">每一小格都是证据</span>
+                    </div>
+                    <div class="chart-bars" id="weeklyChart"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title-row">
+                        <h2 class="card-title">成长复盘报告</h2>
+                        <span class="card-hint">对抗“虚度感”</span>
+                    </div>
+                    <div class="inline-row">
+                        <button type="button" class="btn btn-primary btn-sm" id="genWeekReportBtn">生成本周战报</button>
+                        <button type="button" class="btn btn-soft btn-sm" id="genMonthReportBtn">生成本月复盘</button>
+                    </div>
+                    <div id="reportOutput" class="report-box" style="display: none;"></div>
+                    <div id="reportActions" style="display: none; margin-top: 10px;">
+                        <button type="button" class="btn btn-soft btn-sm btn-block" id="copyReportBtn">复制这份报告</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 4: 设置 -->
+            <section class="tab-view" id="view-settings">
+                <div class="card">
+                    <div class="card-title-row">
+                        <h2 class="card-title">时间边界（刚性禁区）</h2>
+                        <span class="card-hint">排程自动避开</span>
+                    </div>
+                    <div id="boundaryList"></div>
+                    <div class="inline-row" style="margin-top: 10px;">
+                        <input type="text" id="newBoundaryTime" class="input-field" placeholder="如 14:00-15:00" />
+                        <input type="text" id="newBoundaryLabel" class="input-field" placeholder="如 固定周会" />
+                    </div>
+                    <button type="button" class="btn btn-soft btn-sm btn-block" id="addBoundaryBtn" style="margin-top: 8px;">+ 添加不可打扰时段</button>
+                </div>
+
+                <div class="card">
+                    <div class="card-title-row">
+                        <h2 class="card-title">DeepSeek AI 配置（可选）</h2>
+                        <span class="card-hint">不填也能用本地模式</span>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="apiKeyInput">DeepSeek API Key</label>
+                        <input type="password" id="apiKeyInput" class="input-field" placeholder="sk-xxxxxxxxxxxxxxxx" />
+                        <div class="form-help">仅保存在本机浏览器中，不会上传到任何第三方服务器。</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="apiBaseInput">接口地址（默认官方直连）</label>
+                        <input type="text" id="apiBaseInput" class="input-field" value="https://api.deepseek.com" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="apiModelInput">模型名称</label>
+                        <input type="text" id="apiModelInput" class="input-field" value="deepseek-chat" />
+                    </div>
+                    <div class="inline-row">
+                        <button type="button" class="btn btn-primary btn-sm" id="saveApiBtn">保存配置</button>
+                        <button type="button" class="btn btn-soft btn-sm" id="testApiBtn">测试连通性</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title-row">
+                        <h2 class="card-title">Bark 手机推送提醒</h2>
+                        <span class="card-hint">iPhone 原生弹窗</span>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="barkUrlInput">Bark 推送地址 / Key</label>
+                        <input type="text" id="barkUrlInput" class="input-field" placeholder="https://api.day.app/你的Key/" />
+                        <div class="form-help">在 App Store 下载免费 App「Bark」，复制里面的推送链接贴在这里即可。</div>
+                    </div>
+                    <div class="inline-row">
+                        <button type="button" class="btn btn-primary btn-sm" id="saveBarkBtn">保存 Bark</button>
+                        <button type="button" class="btn btn-accent btn-sm" id="testBarkBtn">发一条测试通知</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title-row">
+                        <h2 class="card-title">数据备份与重置</h2>
+                        <span class="card-hint">本地安全存储</span>
+                    </div>
+                    <div class="inline-row">
+                        <button type="button" class="btn btn-soft btn-sm" id="exportDataBtn">导出备份 JSON</button>
+                        <button type="button" class="btn btn-soft btn-sm" id="importDataBtn">导入备份</button>
+                        <button type="button" class="btn btn-soft btn-sm" id="resetDemoBtn" style="color: var(--danger);">重置示例</button>
+                    </div>
+                    <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
+                </div>
+            </section>
+        </main>
+
+        <nav class="bottom-nav" aria-label="主导航">
+            <button type="button" class="nav-btn active" data-tab="today">
+                <span class="nav-icon">☀️</span>
+                <span>今日</span>
+            </button>
+            <button type="button" class="nav-btn" data-tab="inbox">
+                <span class="nav-icon">✨</span>
+                <span>闪念库</span>
+            </button>
+            <button type="button" class="nav-btn" data-tab="growth">
+                <span class="nav-icon">🌱</span>
+                <span>成就</span>
+            </button>
+            <button type="button" class="nav-btn" data-tab="settings">
+                <span class="nav-icon">⚙️</span>
+                <span>设置</span>
+            </button>
+        </nav>
+
+        <div class="toast" id="toast"></div>
+    </div>
+
+    <script>
+(() => {
+    "use strict";
+
+    const STORAGE_KEY = "shiguang_app_state_v1";
+
+    const ENERGY_LABELS = {
+        high: "精力不错",
+        medium: "状态一般",
+        low: "带娃后疲惫"
+    };
+
+    const CATEGORY_META = {
+        focus: { label: "脑力", cls: "tag-focus", icon: "⚡" },
+        relax: { label: "轻松", cls: "tag-relax", icon: "🌿" },
+        chore: { label: "家务/日常", cls: "tag-chore", icon: "🧹" }
+    };
+
+    const SLOT_META = [
+        { id: "work_gap", label: "☀️ 上班空闲间隙", timeHint: "09:30 - 11:30 / 14:30 - 16:30" },
+        { id: "noon", label: "🌤️ 午休微恢复", timeHint: "12:00 - 13:30" },
+        { id: "family_lock", label: "🧸 晚间家庭与陪安安", timeHint: "18:00 - 20:00" },
+        { id: "golden_evening", label: "🌙 安安睡后黄金档（防刷手机）", timeHint: "20:00 - 23:00" }
+    ];
+
+    function getTodayStr() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+    }
+
+    function getOffsetDateStr(daysAgo) {
+        const d = new Date();
+        d.setDate(d.getDate() - daysAgo);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+    }
+
+    function uid(prefix) {
+        return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function createDefaultState() {
+        const today = getTodayStr();
+        return {
+            energy: "medium",
+            activePool: "habit",
+            cet6Words: 320,
+            cet6Goal: 2500,
+            settings: {
+                apiKey: "",
+                apiBase: "https://api.deepseek.com",
+                apiModel: "deepseek-chat",
+                barkUrl: ""
+            },
+            boundaries: [
+                { id: "b1", time: "09:00-09:30", label: "上班晨会 / 邮件整理（禁区）" },
+                { id: "b2", time: "18:00-19:00", label: "晚饭与家庭时间（禁区）" },
+                { id: "b3", time: "19:00-20:00", label: "陪安安洗漱哄睡（禁区）" }
+            ],
+            tasks: [
+                {
+                    id: "t_shanbay",
+                    title: "扇贝背单词（2篇短文 + 80复习 + 20新词）",
+                    pool: "habit",
+                    category: "focus",
+                    duration: 25,
+                    preferredSlot: "work_gap",
+                    note: "计划明年2月背完六级词汇",
+                    createdAt: getOffsetDateStr(10),
+                    doneCount: 6,
+                    lastDoneDate: getOffsetDateStr(1)
+                },
+                {
+                    id: "t_move",
+                    title: "工位微运动（起身走动 + 踮脚尖30次 + 呼吸训练）",
+                    pool: "habit",
+                    category: "relax",
+                    duration: 10,
+                    preferredSlot: "noon",
+                    note: "每天隔一阵子动一动，保护肩颈循环",
+                    createdAt: getOffsetDateStr(8),
+                    doneCount: 5,
+                    lastDoneDate: getOffsetDateStr(1)
+                },
+                {
+                    id: "t_ppt",
+                    title: "完成工作复盘 PPT 初稿",
+                    pool: "deadline",
+                    category: "focus",
+                    duration: 45,
+                    preferredSlot: "work_gap",
+                    deadline: getOffsetDateStr(-3),
+                    note: "硬性截止任务，白天精力好时优先推进",
+                    createdAt: getOffsetDateStr(2),
+                    doneCount: 0
+                },
+                {
+                    id: "t_nails",
+                    title: "贴新买的美甲片",
+                    pool: "wish",
+                    category: "relax",
+                    duration: 25,
+                    preferredSlot: "golden_evening",
+                    note: "安安睡后最适合的治愈小事，替代无意识刷手机",
+                    createdAt: getOffsetDateStr(5),
+                    doneCount: 0
+                },
+                {
+                    id: "t_hair",
+                    title: "洗头 + 吹干护理",
+                    pool: "wish",
+                    category: "chore",
+                    duration: 30,
+                    preferredSlot: "golden_evening",
+                    note: "晚上8点安安一睡着就立刻去，别坐上沙发",
+                    createdAt: getOffsetDateStr(3),
+                    doneCount: 1
+                },
+                {
+                    id: "t_book",
+                    title: "挑一本轻松好读的书，先翻 10 页",
+                    pool: "wish",
+                    category: "relax",
+                    duration: 15,
+                    preferredSlot: "golden_evening",
+                    note: "低门槛启动，读不进去随时换",
+                    createdAt: getOffsetDateStr(16),
+                    doneCount: 0
+                },
+                {
+                    id: "t_idea_travel",
+                    title: "下次亲子旅游目的地灵感：威海 / 青岛 / 厦门",
+                    pool: "idea",
+                    category: "relax",
+                    duration: 20,
+                    preferredSlot: "golden_evening",
+                    note: "仅记录念头，确定出行前一个月再转入排程",
+                    createdAt: getOffsetDateStr(4),
+                    doneCount: 0
+                }
+            ],
+            scheduleDate: today,
+            todaySchedule: [],
+            history: [
+                { date: getOffsetDateStr(6), title: "扇贝背单词", category: "focus", pool: "habit", duration: 25 },
+                { date: getOffsetDateStr(5), title: "扇贝背单词", category: "focus", pool: "habit", duration: 25 },
+                { date: getOffsetDateStr(5), title: "踮脚+呼吸训练", category: "relax", pool: "habit", duration: 10 },
+                { date: getOffsetDateStr(4), title: "扇贝背单词", category: "focus", pool: "habit", duration: 25 },
+                { date: getOffsetDateStr(3), title: "整理客厅茶几杂物", category: "chore", pool: "wish", duration: 15 },
+                { date: getOffsetDateStr(2), title: "扇贝背单词", category: "focus", pool: "habit", duration: 25 },
+                { date: getOffsetDateStr(2), title: "洗头护理", category: "chore", pool: "wish", duration: 30 },
+                { date: getOffsetDateStr(1), title: "扇贝背单词", category: "focus", pool: "habit", duration: 25 },
+                { date: getOffsetDateStr(1), title: "工位微运动", category: "relax", pool: "habit", duration: 10 }
+            ],
+            lastReport: ""
+        };
+    }
+
+    function loadState() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) {
+                const fresh = createDefaultState();
+                fresh.todaySchedule = buildLocalSchedule(fresh);
+                saveState(fresh);
+                return fresh;
+            }
+            const parsed = JSON.parse(raw);
+            if (!parsed.settings) {
+                parsed.settings = createDefaultState().settings;
+            }
+            if (!parsed.boundaries) {
+                parsed.boundaries = createDefaultState().boundaries;
+            }
+            if (!parsed.todaySchedule || parsed.scheduleDate !== getTodayStr()) {
+                parsed.scheduleDate = getTodayStr();
+                parsed.todaySchedule = buildLocalSchedule(parsed);
+            }
+            return parsed;
+        } catch (err) {
+            const fallback = createDefaultState();
+            fallback.todaySchedule = buildLocalSchedule(fallback);
+            return fallback;
+        }
+    }
+
+    function saveState(nextState) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+    }
+
+    function buildLocalSchedule(st) {
+        const items = [];
+        const energy = st.energy || "medium";
+
+        // 1. Add locked boundaries
+        st.boundaries.forEach((b) => {
+            let slot = "work_gap";
+            if (b.time.startsWith("12") || b.time.startsWith("13")) {
+                slot = "noon";
+            } else if (b.time.startsWith("18") || b.time.startsWith("19")) {
+                slot = "family_lock";
+            } else if (b.time.startsWith("20") || b.time.startsWith("21") || b.time.startsWith("22")) {
+                slot = "golden_evening";
+            }
+            items.push({
+                id: `lock_${b.id}`,
+                taskId: null,
+                slot,
+                time: b.time,
+                title: b.label,
+                category: "relax",
+                duration: 0,
+                locked: true,
+                done: false,
+                postponed: false
+            });
+        });
+
+        // 2. Always include daily habits
+        const habits = st.tasks.filter((t) => t.pool === "habit");
+        habits.forEach((t, idx) => {
+            const slot = t.preferredSlot || (idx === 0 ? "work_gap" : "noon");
+            items.push({
+                id: uid("sched"),
+                taskId: t.id,
+                slot,
+                time: slot === "work_gap" ? "10:15 - 10:40" : "12:30 - 12:40",
+                title: t.title,
+                category: t.category,
+                duration: t.duration || 15,
+                pool: t.pool,
+                locked: false,
+                done: false,
+                postponed: false
+            });
+        });
+
+        // 3. Include urgent deadlines (limit 1 if low energy, else 2)
+        const deadlines = st.tasks
+            .filter((t) => t.pool === "deadline" && !t.completed)
+            .slice(0, energy === "low" ? 1 : 2);
+        deadlines.forEach((t) => {
+            items.push({
+                id: uid("sched"),
+                taskId: t.id,
+                slot: t.preferredSlot || "work_gap",
+                time: "15:00 - 15:45",
+                title: t.title,
+                category: t.category,
+                duration: t.duration || 30,
+                pool: t.pool,
+                deadline: t.deadline || "",
+                locked: false,
+                done: false,
+                postponed: false
+            });
+        });
+
+        // 4. Pick 1-2 wishes for golden evening based on energy
+        const wishes = st.tasks.filter((t) => t.pool === "wish" && !t.completed);
+        const preferredWishes = energy === "low"
+            ? wishes.filter((t) => t.category !== "focus")
+            : wishes;
+        const chosenWishes = (preferredWishes.length ? preferredWishes : wishes).slice(0, energy === "low" ? 1 : 2);
+
+        chosenWishes.forEach((t, idx) => {
+            items.push({
+                id: uid("sched"),
+                taskId: t.id,
+                slot: "golden_evening",
+                time: idx === 0 ? "20:10 - 20:35" : "20:50 - 21:15",
+                title: t.title,
+                category: t.category,
+                duration: t.duration || 20,
+                pool: t.pool,
+                locked: false,
+                done: false,
+                postponed: false
+            });
+        });
+
+        return items;
+    }
+
+    async function callDeepSeek(messages, expectJson) {
+        const key = (state.settings.apiKey || "").trim();
+        if (!key) {
+            return null;
+        }
+        const base = (state.settings.apiBase || "https://api.deepseek.com").replace(/\/+$/, "");
+        const model = (state.settings.apiModel || "deepseek-chat").trim();
+
+        const body = {
+            model,
+            messages,
+            temperature: 0.4
+        };
+        if (expectJson) {
+            body.response_format = { type: "json_object" };
+        }
+
+        const resp = await fetch(`${base}/chat/completions`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${key}`
+            },
+            body: JSON.stringify(body)
+        });
+
+        if (!resp.ok) {
+            const text = await resp.text();
+            throw new Error(`API ${resp.status}: ${text.slice(0, 120)}`);
+        }
+
+        const data = await resp.json();
+        const content = data?.choices?.[0]?.message?.content || "";
+        return expectJson ? JSON.parse(content) : content;
+    }
+
+    function parseInputLocally(rawText, forceIdea) {
+        const text = rawText.trim();
+        if (forceIdea || /仅记录|先不排|灵感|备忘|记录一下/.test(text)) {
+            return [{
+                title: text.replace(/^(记录一下[：:]?|仅记录[：:]?)/, "").trim(),
+                pool: "idea",
+                category: "relax",
+                duration: 15,
+                preferredSlot: "golden_evening",
+                note: "来自闪念箱（暂不排程）"
+            }];
+        }
+
+        // Auto-split travel / big planning
+        if (/旅游|旅行|出游|机票|攻略/.test(text)) {
+            return [
+                {
+                    title: `${text.slice(0, 14)} · 确定出行日期与大致预算`,
+                    pool: "deadline",
+                    category: "relax",
+                    duration: 20,
+                    preferredSlot: "golden_evening",
+                    deadline: getOffsetDateStr(-7),
+                    note: "自动拆解步骤 1/3"
+                },
+                {
+                    title: `${text.slice(0, 14)} · 查攻略并收藏3家候选酒店`,
+                    pool: "deadline",
+                    category: "relax",
+                    duration: 30,
+                    preferredSlot: "golden_evening",
+                    deadline: getOffsetDateStr(-14),
+                    note: "自动拆解步骤 2/3"
+                },
+                {
+                    title: `${text.slice(0, 14)} · 比价并预订机票/酒店`,
+                    pool: "deadline",
+                    category: "focus",
+                    duration: 30,
+                    preferredSlot: "work_gap",
+                    deadline: getOffsetDateStr(-20),
+                    note: "自动拆解步骤 3/3"
+                }
+            ];
+        }
+
+        const isHabit = /每天|每日|坚持|习惯|背单词|踮脚|呼吸|拉伸/.test(text);
+        const isDeadline = /前|截止|deadline|PPT|汇报|报告|提交|周[一二三四五六日天]|明天|后天/i.test(text);
+        const isChore = /洗头|打扫|家务|整理|收纳|买|快递|洗衣服|护肤/.test(text);
+        const isFocus = /PPT|报告|背单词|学习|文档|工作|复盘|方案/i.test(text);
+
+        let duration = 20;
+        const minMatch = text.match(/(\d+)\s*(分钟|min)/i);
+        const hourMatch = text.match(/(\d+(?:\.\d+)?)\s*小时/);
+        if (minMatch) {
+            duration = Math.min(120, Math.max(5, Number(minMatch[1])));
+        } else if (hourMatch) {
+            duration = Math.min(180, Math.round(Number(hourMatch[1]) * 60));
+        }
+
+        const pool = isHabit ? "habit" : (isDeadline ? "deadline" : "wish");
+        const category = isChore ? "chore" : (isFocus ? "focus" : "relax");
+        const preferredSlot = category === "focus" ? "work_gap" : "golden_evening";
+
+        return [{
+            title: text,
+            pool,
+            category,
+            duration,
+            preferredSlot,
+            deadline: isDeadline ? getOffsetDateStr(-3) : "",
+            note: "本地智能识别归类"
+        }];
+    }
+
+    async function sendBarkNotification(title, body) {
+        const rawUrl = (state.settings.barkUrl || "").trim();
+        if (!rawUrl) {
+            showToast("请先在「设置」里填写 Bark 推送地址");
+            return false;
+        }
+        let baseUrl = rawUrl;
+        if (!/^https?:\/\//i.test(baseUrl)) {
+            baseUrl = `https://api.day.app/${baseUrl}`;
+        }
+        baseUrl = baseUrl.replace(/\/+$/, "");
+        const target = `${baseUrl}/${encodeURIComponent(title)}/${encodeURIComponent(body)}?group=拾光&icon=${encodeURIComponent("https://day.app/assets/images/avatar.jpg")}`;
+
+        try {
+            await fetch(target, { mode: "no-cors" });
+            showToast("已发送 Bark 通知，请留意手机弹窗 🔔");
+            return true;
+        } catch (err) {
+            showToast("Bark 推送失败，请检查网络或 Key");
+            return false;
+        }
+    }
+
+    let state = loadState();
+
+    // DOM Helpers
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(message) {
+        const el = $("toast");
+        el.textContent = message;
+        el.classList.add("show");
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => {
+            el.classList.remove("show");
+        }, 2600);
+    }
+
+    function escapeHtml(str) {
+        return String(str || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function daysBetween(dateStrA, dateStrB) {
+        const a = new Date(dateStrA);
+        const b = new Date(dateStrB);
+        return Math.round((b - a) / (1000 * 60 * 60 * 24));
+    }
+
+    function updateHeader() {
+        const now = new Date();
+        const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+        $("todayDateLabel").textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${weekdays[now.getDay()]} · 把细碎念头攒成微光`;
+
+        const badge = $("modeBadge");
+        if ((state.settings.apiKey || "").trim()) {
+            badge.textContent = "DeepSeek AI 已连接";
+            badge.classList.remove("offline");
+        } else {
+            badge.textContent = "本地智能模式";
+            badge.classList.add("offline");
+        }
+    }
+
+    function renderEnergy() {
+        document.querySelectorAll("#energyBar .energy-btn").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.energy === state.energy);
+        });
+    }
+
+    function getCurrentFocusItem() {
+        const pending = state.todaySchedule.filter((item) => !item.locked && !item.done && !item.postponed);
+        if (!pending.length) {
+            return null;
+        }
+        const hour = new Date().getHours();
+        if (hour >= 19) {
+            const eveningFirst = pending.find((i) => i.slot === "golden_evening");
+            if (eveningFirst) {
+                return eveningFirst;
+            }
+        }
+        if (state.energy === "low") {
+            const easy = pending.find((i) => i.category !== "focus");
+            if (easy) {
+                return easy;
+            }
+        }
+        return pending[0];
+    }
+
+    function renderFocusCard() {
+        const focus = getCurrentFocusItem();
+        const doneBtn = $("focusDoneBtn");
+        const skipBtn = $("focusSkipBtn");
+
+        if (!focus) {
+            $("focusSlotLabel").textContent = "今日推荐已全部完成 🎉";
+            $("focusDurationLabel").textContent = "安心休息";
+            $("focusTitle").textContent = "今天已经很棒了，放心去放松吧！";
+            $("focusMeta").textContent = "可以去「成就」页看看今天的积累，或者去「闪念库」捞一个轻松的小愿望。";
+            doneBtn.style.display = "none";
+            skipBtn.textContent = "重新排一份建议";
+            skipBtn.dataset.mode = "regenerate";
+            return;
+        }
+
+        const cat = CATEGORY_META[focus.category] || CATEGORY_META.relax;
+        $("focusSlotLabel").textContent = `此刻最顺手 · ${focus.time || "自由时段"}`;
+        $("focusDurationLabel").textContent = `约 ${focus.duration || 15} 分钟`;
+        $("focusTitle").textContent = focus.title;
+        $("focusMeta").textContent = `${cat.icon} ${cat.label} · 放下手机先做完这一件，就算赢过昨天。`;
+        doneBtn.style.display = "inline-flex";
+        doneBtn.dataset.id = focus.id;
+        skipBtn.textContent = "换一件 / 顺延";
+        skipBtn.dataset.mode = "skip";
+        skipBtn.dataset.id = focus.id;
+    }
+
+    function renderSchedule() {
+        renderFocusCard();
+        const container = $("scheduleTimeline");
+        const visible = state.todaySchedule.filter((item) => !item.postponed);
+
+        if (!visible.length) {
+            container.innerHTML = `<div class="empty-state">今天还没有排程，点上面「一键智能排今天」试试吧。</div>`;
+            return;
+        }
+
+        let html = "";
+        SLOT_META.forEach((slot) => {
+            const list = visible.filter((item) => item.slot === slot.id);
+            if (!list.length) {
+                return;
+            }
+            html += `<div class="slot-group">`;
+            html += `<div class="slot-header"><span>${slot.label}</span><span>${slot.timeHint}</span></div>`;
+
+            list.forEach((item) => {
+                if (item.locked) {
+                    html += `
+                        <div class="task-item locked">
+                            <span style="font-size: 16px; margin-top: 1px;">🔒</span>
+                            <div class="task-body">
+                                <div class="task-name">${escapeHtml(item.title)}</div>
+                                <div class="task-sub"><span>${escapeHtml(item.time)}</span><span class="tag">不可打扰</span></div>
+                            </div>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const cat = CATEGORY_META[item.category] || CATEGORY_META.relax;
+                html += `
+                    <div class="task-item ${item.done ? "done" : ""}">
+                        <button type="button" class="check-circle ${item.done ? "checked" : ""}" data-action="toggle-sched" data-id="${item.id}" aria-label="完成打卡">
+                            ${item.done ? "✓" : ""}
+                        </button>
+                        <div class="task-body">
+                            <div class="task-name">${escapeHtml(item.title)}</div>
+                            <div class="task-sub">
+                                <span>${escapeHtml(item.time || "灵活安排")}</span>
+                                <span class="tag ${cat.cls}">${cat.icon} ${cat.label}</span>
+                                <span class="tag">${item.duration || 15}分钟</span>
+                                ${item.deadline ? `<span class="tag tag-deadline">截止 ${escapeHtml(item.deadline)}</span>` : ""}
+                            </div>
+                        </div>
+                        <div class="task-actions">
+                            <button type="button" class="icon-btn" title="发送到手机 Bark 提醒" data-action="bark-item" data-id="${item.id}">🔔</button>
+                            <button type="button" class="icon-btn" title="今天没空，顺延到明天" data-action="postpone-sched" data-id="${item.id}">⏭️</button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += `</div>`;
+        });
+
+        container.innerHTML = html;
+    }
+
+    function renderPool() {
+        document.querySelectorAll("#poolTabs .pill-tab").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.pool === state.activePool);
+        });
+
+        const container = $("poolList");
+        const items = state.tasks.filter((t) => t.pool === state.activePool);
+
+        if (!items.length) {
+            container.innerHTML = `<div class="empty-state">这个池子目前空空的，在上面闪念箱随手记一句吧。</div>`;
+            return;
+        }
+
+        const today = getTodayStr();
+        const staleWishes = state.activePool === "wish"
+            ? items.filter((t) => !t.completed && daysBetween(t.createdAt || today, today) >= 14)
+            : [];
+
+        let html = "";
+        if (staleWishes.length) {
+            html += `<div class="stale-banner">🧹 愿望池清理提醒：有 ${staleWishes.length} 个愿望搁置超过 14 天了，可以点「安排到今天」或者果断删掉减负。</div>`;
+        }
+
+        items.forEach((t) => {
+            const cat = CATEGORY_META[t.category] || CATEGORY_META.relax;
+            const ageDays = daysBetween(t.createdAt || today, today);
+            html += `
+                <div class="task-item ${t.completed ? "done" : ""}">
+                    <div class="task-body">
+                        <div class="task-name">${escapeHtml(t.title)}</div>
+                        <div class="task-sub">
+                            <span class="tag ${cat.cls}">${cat.icon} ${cat.label}</span>
+                            <span class="tag">${t.duration || 15}分钟</span>
+                            ${t.deadline ? `<span class="tag tag-deadline">截止 ${escapeHtml(t.deadline)}</span>` : ""}
+                            ${t.pool === "habit" ? `<span class="tag">已打卡 ${t.doneCount || 0} 次</span>` : ""}
+                            ${t.pool === "wish" && ageDays >= 14 ? `<span class="tag tag-deadline">已搁置 ${ageDays} 天</span>` : ""}
+                        </div>
+                        ${t.note ? `<div class="form-help" style="margin-top: 6px;">${escapeHtml(t.note)}</div>` : ""}
+                    </div>
+                    <div class="task-actions">
+                        ${t.pool === "idea"
+                            ? `<button type="button" class="icon-btn" title="转入愿望池参与排程" data-action="promote-idea" data-id="${t.id}">↗️</button>`
+                            : `<button type="button" class="icon-btn" title="塞进今天日程" data-action="add-to-today" data-id="${t.id}">➕</button>`
+                        }
+                        <button type="button" class="icon-btn" title="删除" data-action="delete-task" data-id="${t.id}">🗑️</button>
+                    </div>
+                </div>
+            `;
+        });
+
+        container.innerHTML = html;
+    }
+
+    function renderGrowth() {
+        const totalDone = state.history.length;
+        const totalMins = state.history.reduce((sum, h) => sum + (Number(h.duration) || 15), 0);
+        const wishesDone = state.history.filter((h) => h.pool === "wish").length;
+
+        // Calculate streak
+        const uniqueDates = new Set(state.history.map((h) => h.date));
+        let streak = 0;
+        for (let i = 0; i < 365; i += 1) {
+            const d = getOffsetDateStr(i);
+            if (uniqueDates.has(d)) {
+                streak += 1;
+            } else if (i > 0) {
+                break;
+            }
+        }
+
+        $("statTotalDone").textContent = String(totalDone);
+        $("statStreak").textContent = `${streak} 天`;
+        $("statMinutes").textContent = `${(totalMins / 60).toFixed(1)}h`;
+        $("statWishesDone").textContent = String(wishesDone);
+
+        const pct = Math.min(100, Math.round((state.cet6Words / state.cet6Goal) * 100));
+        $("cet6Text").textContent = `${state.cet6Words} / ${state.cet6Goal} 词 (${pct}%)`;
+        $("cet6Bar").style.width = `${pct}%`;
+
+        // 7-day bar chart
+        const chartEl = $("weeklyChart");
+        const days = [];
+        let maxCount = 1;
+        for (let i = 6; i >= 0; i -= 1) {
+            const ds = getOffsetDateStr(i);
+            const cnt = state.history.filter((h) => h.date === ds).length;
+            if (cnt > maxCount) {
+                maxCount = cnt;
+            }
+            days.push({ date: ds, label: i === 0 ? "今" : ds.slice(8), count: cnt });
+        }
+
+        chartEl.innerHTML = days.map((d) => {
+            const hPct = d.count === 0 ? 10 : Math.max(22, Math.round((d.count / maxCount) * 100));
+            return `
+                <div class="chart-col" title="${d.date}: 完成 ${d.count} 项">
+                    <span class="chart-day" style="font-weight: 700; color: var(--text);">${d.count || ""}</span>
+                    <div class="chart-bar ${d.count > 0 ? "has-val" : ""}" style="height: ${hPct}%;"></div>
+                    <span class="chart-day">${d.label}</span>
+                </div>
+            `;
+        }).join("");
+
+        if (state.lastReport) {
+            $("reportOutput").style.display = "block";
+            $("reportOutput").textContent = state.lastReport;
+            $("reportActions").style.display = "block";
+        }
+    }
+
+    function renderSettings() {
+        $("apiKeyInput").value = state.settings.apiKey || "";
+        $("apiBaseInput").value = state.settings.apiBase || "https://api.deepseek.com";
+        $("apiModelInput").value = state.settings.apiModel || "deepseek-chat";
+        $("barkUrlInput").value = state.settings.barkUrl || "";
+
+        const listEl = $("boundaryList");
+        if (!state.boundaries.length) {
+            listEl.innerHTML = `<div class="empty-state">暂无禁区，可在下方添加。</div>`;
+            return;
+        }
+        listEl.innerHTML = state.boundaries.map((b) => `
+            <div class="boundary-item">
+                <div>
+                    <div style="font-size: 13.5px; font-weight: 600;">${escapeHtml(b.label)}</div>
+                    <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(b.time)}</div>
+                </div>
+                <button type="button" class="icon-btn" data-action="delete-boundary" data-id="${b.id}" title="删除">✕</button>
+            </div>
+        `).join("");
+    }
+
+    function renderAll() {
+        updateHeader();
+        renderEnergy();
+        renderSchedule();
+        renderPool();
+        renderGrowth();
+        renderSettings();
+    }
+
+    function toggleScheduleDone(schedId) {
+        const item = state.todaySchedule.find((i) => i.id === schedId);
+        if (!item || item.locked) {
+            return;
+        }
+        item.done = !item.done;
+        const today = getTodayStr();
+
+        if (item.done) {
+            state.history.push({
+                date: today,
+                title: item.title,
+                category: item.category || "relax",
+                pool: item.pool || "wish",
+                duration: item.duration || 15
+            });
+            if (item.taskId) {
+                const task = state.tasks.find((t) => t.id === item.taskId);
+                if (task) {
+                    task.doneCount = (task.doneCount || 0) + 1;
+                    task.lastDoneDate = today;
+                    if (task.title.includes("扇贝") || task.title.includes("单词")) {
+                        state.cet6Words = Math.min(state.cet6Goal, state.cet6Words + 20);
+                    }
+                    if (task.pool === "deadline" || task.pool === "wish") {
+                        task.completed = true;
+                    }
+                }
+            }
+            showToast("太棒了！又攒下了一点今天的微光 ✨");
+        } else {
+            const idx = [...state.history].reverse().findIndex((h) => h.date === today && h.title === item.title);
+            if (idx !== -1) {
+                state.history.splice(state.history.length - 1 - idx, 1);
+            }
+        }
+
+        saveState(state);
+        renderAll();
+    }
+
+    function postponeScheduleItem(schedId) {
+        const item = state.todaySchedule.find((i) => i.id === schedId);
+        if (!item || item.locked) {
+            return;
+        }
+        item.postponed = true;
+        saveState(state);
+        renderSchedule();
+        showToast("没关系，已温柔顺延，换一件更顺手的 🌿");
+    }
+
+    async function handleSmartAdd(forceIdea) {
+        const inputEl = $("quickInput");
+        const text = inputEl.value.trim();
+        if (!text) {
+            showToast("先随手写一句想法吧");
+            return;
+        }
+
+        const btn = $("smartAddBtn");
+        btn.disabled = true;
+        btn.textContent = "正在收纳…";
+
+        try {
+            let newTasks = null;
+            if (!forceIdea && (state.settings.apiKey || "").trim()) {
+                const prompt = [
+                    "你是私人日程助手，请把用户的自然语言输入解析为 JSON，格式为 {\"items\":[{\"title\":\"\",\"pool\":\"habit|deadline|wish|idea\",\"category\":\"focus|relax|chore\",\"duration\":20,\"preferredSlot\":\"work_gap|noon|golden_evening\",\"deadline\":\"YYYY-MM-DD或空\",\"note\":\"简短说明\"}]}。",
+                    "规则：如果是旅游规划、大项目等需要提前准备的事，自动拆解成2-3个前置小任务；如果用户说仅记录/先不排，pool为idea；每天/坚持类为habit；有明确期限的为deadline；美甲/洗头/看书等轻松愿望为wish。",
+                    `今天日期：${getTodayStr()}。用户输入：${text}`
+                ].join("\n");
+                const aiRes = await callDeepSeek([{ role: "user", content: prompt }], true);
+                if (aiRes && Array.isArray(aiRes.items) && aiRes.items.length) {
+                    newTasks = aiRes.items;
+                }
+            }
+
+            if (!newTasks) {
+                newTasks = parseInputLocally(text, forceIdea);
+            }
+
+            const today = getTodayStr();
+            newTasks.forEach((nt) => {
+                state.tasks.unshift({
+                    id: uid("t"),
+                    title: nt.title || text,
+                    pool: ["habit", "deadline", "wish", "idea"].includes(nt.pool) ? nt.pool : "wish",
+                    category: ["focus", "relax", "chore"].includes(nt.category) ? nt.category : "relax",
+                    duration: Number(nt.duration) || 20,
+                    preferredSlot: ["work_gap", "noon", "golden_evening"].includes(nt.preferredSlot) ? nt.preferredSlot : "golden_evening",
+                    deadline: nt.deadline || "",
+                    note: nt.note || "",
+                    createdAt: today,
+                    doneCount: 0,
+                    completed: false
+                });
+            });
+
+            state.activePool = newTasks[0].pool || "wish";
+            inputEl.value = "";
+            saveState(state);
+            renderPool();
+            showToast(newTasks.length > 1 ? `已为你自动拆解成 ${newTasks.length} 个小步骤 ✨` : "已妥善接住并归类 ✨");
+        } catch (err) {
+            const fallback = parseInputLocally(text, forceIdea);
+            fallback.forEach((nt) => {
+                state.tasks.unshift({ ...nt, id: uid("t"), createdAt: getTodayStr(), doneCount: 0, completed: false });
+            });
+            state.activePool = fallback[0].pool;
+            inputEl.value = "";
+            saveState(state);
+            renderPool();
+            showToast("AI 暂不可用，已自动用本地规则收纳");
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "✨ 智能识别并收纳";
+        }
+    }
+
+    async function handleGenerateSchedule() {
+        const btn = $("generateScheduleBtn");
+        btn.disabled = true;
+        btn.textContent = "正在为你排程…";
+
+        try {
+            let generated = null;
+            if ((state.settings.apiKey || "").trim()) {
+                const candidateTasks = state.tasks
+                    .filter((t) => t.pool !== "idea" && !t.completed)
+                    .map((t) => ({ id: t.id, title: t.title, pool: t.pool, category: t.category, duration: t.duration, deadline: t.deadline }));
+
+                const prompt = [
+                    "你是温柔务实的私人日程助手，请根据用户当前精力、时间禁区和任务库，安排今天的推荐时间表（不是死板枷锁，避免排太满引发逃避）。",
+                    `当前精力：${ENERGY_LABELS[state.energy]}`,
+                    `刚性禁区：${JSON.stringify(state.boundaries)}`,
+                    `可选任务：${JSON.stringify(candidateTasks)}`,
+                    "返回 JSON：{\"items\":[{\"taskId\":\"原任务id\",\"slot\":\"work_gap|noon|golden_evening\",\"time\":\"如 20:10 - 20:35\",\"title\":\"任务标题\",\"category\":\"focus|relax|chore\",\"duration\":20,\"pool\":\"habit|deadline|wish\"}]}。",
+                    "注意：晚上安安睡后(golden_evening)如果精力疲惫，只安排1-2件轻松治愈或简单家务，绝不排高强度费脑任务。"
+                ].join("\n");
+
+                const res = await callDeepSeek([{ role: "user", content: prompt }], true);
+                if (res && Array.isArray(res.items) && res.items.length) {
+                    const locks = buildLocalSchedule(state).filter((i) => i.locked);
+                    const aiItems = res.items.map((item) => ({
+                        id: uid("sched"),
+                        taskId: item.taskId || null,
+                        slot: ["work_gap", "noon", "golden_evening"].includes(item.slot) ? item.slot : "golden_evening",
+                        time: item.time || "灵活时段",
+                        title: item.title,
+                        category: item.category || "relax",
+                        duration: Number(item.duration) || 20,
+                        pool: item.pool || "wish",
+                        locked: false,
+                        done: false,
+                        postponed: false
+                    }));
+                    generated = [...locks, ...aiItems];
+                }
+            }
+
+            state.scheduleDate = getTodayStr();
+            state.todaySchedule = generated || buildLocalSchedule(state);
+            saveState(state);
+            renderSchedule();
+            showToast(generated ? "DeepSeek 已按你的精力排好今天 ✨" : "已按当前精力生成柔性推荐表 ✨");
+        } catch (err) {
+            state.scheduleDate = getTodayStr();
+            state.todaySchedule = buildLocalSchedule(state);
+            saveState(state);
+            renderSchedule();
+            showToast("AI 响应异常，已切换本地智能排程");
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "✨ 一键智能排今天";
+        }
+    }
+
+    async function handleGenerateReport(period) {
+        const days = period === "week" ? 7 : 30;
+        const label = period === "week" ? "本周" : "本月";
+        const cutoff = getOffsetDateStr(days - 1);
+        const records = state.history.filter((h) => h.date >= cutoff);
+        const totalMins = records.reduce((s, r) => s + (Number(r.duration) || 15), 0);
+        const focusCnt = records.filter((r) => r.category === "focus").length;
+        const relaxCnt = records.filter((r) => r.category === "relax").length;
+        const choreCnt = records.filter((r) => r.category === "chore").length;
+
+        const outEl = $("reportOutput");
+        outEl.style.display = "block";
+        outEl.textContent = `正在整理你的${label}微光证据…`;
+
+        try {
+            if ((state.settings.apiKey || "").trim()) {
+                const prompt = [
+                    `请用温暖、具体、有实证感但绝不鸡汤的语气，为用户写一份${label}成长复盘（200字左右），帮她看见自己实实在在的积累，对抗“虚度光阴”的焦虑。`,
+                    `统计：共完成 ${records.length} 件小事，累计投入约 ${(totalMins / 60).toFixed(1)} 小时（学习/正事 ${focusCnt} 次、放松/运动 ${relaxCnt} 次、家务/日常 ${choreCnt} 次），六级词汇已推进到 ${state.cet6Words}/${state.cet6Goal}。`,
+                    `具体完成记录：${records.map((r) => r.title).join("、") || "刚开始起步"}。`,
+                    "最后给一句温和的下一阶段小建议。"
+                ].join("\n");
+                const aiText = await callDeepSeek([{ role: "user", content: prompt }], false);
+                if (aiText) {
+                    state.lastReport = aiText.trim();
+                    saveState(state);
+                    outEl.textContent = state.lastReport;
+                    $("reportActions").style.display = "block";
+                    return;
+                }
+            }
+        } catch (err) {
+            // Fall through to local template
+        }
+
+        const topTitles = [...new Set(records.map((r) => r.title))].slice(0, 5).join("、") || "迈出了记录的第一步";
+        state.lastReport = [
+            `【${label}微光成长战报】`,
+            `这一阶段，你一共亲手完成了 ${records.length} 件具体的小事，把大约 ${(totalMins / 60).toFixed(1)} 小时的碎片时间，从无意识刷手机里抢了回来。`,
+            `• 学习与正事：${focusCnt} 次（六级词汇已累计 ${state.cet6Words} / ${state.cet6Goal} 词）`,
+            `• 运动与自我治愈：${relaxCnt} 次`,
+            `• 家务与生活照料：${choreCnt} 次`,
+            `你实实在在做成的事情包括：${topTitles}。`,
+            `成长从来不是靠某一天突然逆袭，而是这些看似微小的打勾叠加出来的。下周继续保持轻松节奏，先做一件最顺手的小事就好。`
+        ].join("\n\n");
+
+        saveState(state);
+        outEl.textContent = state.lastReport;
+        $("reportActions").style.display = "block";
+    }
+
+    function bindEvents() {
+        // Bottom Nav
+        document.querySelectorAll(".bottom-nav .nav-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const tab = btn.dataset.tab;
+                document.querySelectorAll(".bottom-nav .nav-btn").forEach((b) => b.classList.toggle("active", b === btn));
+                document.querySelectorAll(".tab-view").forEach((v) => v.classList.toggle("active", v.id === `view-${tab}`));
+            });
+        });
+
+        // Mode badge -> jump to settings
+        $("modeBadge").addEventListener("click", () => {
+            document.querySelector('.bottom-nav .nav-btn[data-tab="settings"]').click();
+        });
+
+        // Energy selector
+        $("energyBar").addEventListener("click", (e) => {
+            const btn = e.target.closest(".energy-btn");
+            if (!btn) {
+                return;
+            }
+            state.energy = btn.dataset.energy;
+            saveState(state);
+            renderEnergy();
+            renderFocusCard();
+            showToast(`已切换为「${ENERGY_LABELS[state.energy]}」，点排程可重排`);
+        });
+
+        // Focus Card buttons
+        $("focusDoneBtn").addEventListener("click", () => {
+            const id = $("focusDoneBtn").dataset.id;
+            if (id) {
+                toggleScheduleDone(id);
+            }
+        });
+
+        $("focusSkipBtn").addEventListener("click", () => {
+            if ($("focusSkipBtn").dataset.mode === "regenerate") {
+                handleGenerateSchedule();
+            } else {
+                const id = $("focusSkipBtn").dataset.id;
+                if (id) {
+                    postponeScheduleItem(id);
+                }
+            }
+        });
+
+        // Schedule actions
+        $("generateScheduleBtn").addEventListener("click", handleGenerateSchedule);
+
+        $("pushEveningBtn").addEventListener("click", () => {
+            const eveningTasks = state.todaySchedule
+                .filter((i) => !i.locked && !i.done && !i.postponed && i.slot === "golden_evening")
+                .map((i) => `• ${i.title}（${i.duration}分钟）`);
+            const body = eveningTasks.length
+                ? `安安睡着啦，别急着躺沙发刷手机，今晚先挑一件：\n${eveningTasks.join("\n")}`
+                : "今晚轻松一下，挑一件愿望池里的小事做完再刷手机吧 ✨";
+            sendBarkNotification("🌙 拾光 · 今晚防刷手机菜单", body);
+        });
+
+        $("scheduleTimeline").addEventListener("click", (e) => {
+            const target = e.target.closest("[data-action]");
+            if (!target) {
+                return;
+            }
+            const { action, id } = target.dataset;
+            if (action === "toggle-sched") {
+                toggleScheduleDone(id);
+            } else if (action === "postpone-sched") {
+                postponeScheduleItem(id);
+            } else if (action === "bark-item") {
+                const item = state.todaySchedule.find((i) => i.id === id);
+                if (item) {
+                    sendBarkNotification("☀️ 拾光到点提醒", `现在可以放下手机去做：${item.title}（约${item.duration}分钟）`);
+                }
+            }
+        });
+
+        // Inbox
+        document.querySelectorAll(".example-chip").forEach((chip) => {
+            chip.addEventListener("click", () => {
+                $("quickInput").value = chip.dataset.example;
+                $("quickInput").focus();
+            });
+        });
+
+        $("smartAddBtn").addEventListener("click", () => handleSmartAdd(false));
+        $("noteOnlyBtn").addEventListener("click", () => handleSmartAdd(true));
+
+        $("poolTabs").addEventListener("click", (e) => {
+            const btn = e.target.closest(".pill-tab");
+            if (!btn) {
+                return;
+            }
+            state.activePool = btn.dataset.pool;
+            saveState(state);
+            renderPool();
+        });
+
+        $("poolList").addEventListener("click", (e) => {
+            const target = e.target.closest("[data-action]");
+            if (!target) {
+                return;
+            }
+            const { action, id } = target.dataset;
+            const task = state.tasks.find((t) => t.id === id);
+            if (!task) {
+                return;
+            }
+            if (action === "delete-task") {
+                state.tasks = state.tasks.filter((t) => t.id !== id);
+                saveState(state);
+                renderPool();
+                showToast("已从清单移除");
+            } else if (action === "promote-idea") {
+                task.pool = "wish";
+                saveState(state);
+                renderPool();
+                showToast("已移入愿望池，有空就会安排进去 ✨");
+            } else if (action === "add-to-today") {
+                state.todaySchedule.push({
+                    id: uid("sched"),
+                    taskId: task.id,
+                    slot: task.preferredSlot || "golden_evening",
+                    time: "临时加入",
+                    title: task.title,
+                    category: task.category,
+                    duration: task.duration || 20,
+                    pool: task.pool,
+                    deadline: task.deadline || "",
+                    locked: false,
+                    done: false,
+                    postponed: false
+                });
+                saveState(state);
+                renderSchedule();
+                showToast("已加入今日时间表 ✨");
+            }
+        });
+
+        // Growth
+        $("addCet6Btn").addEventListener("click", () => {
+            state.cet6Words = Math.min(state.cet6Goal, state.cet6Words + 20);
+            state.history.push({
+                date: getTodayStr(),
+                title: "扇贝背单词 +20 新词",
+                category: "focus",
+                pool: "habit",
+                duration: 25
+            });
+            saveState(state);
+            renderGrowth();
+            showToast("六级词汇进度 +20 词，离明年2月目标更近一步！");
+        });
+
+        $("genWeekReportBtn").addEventListener("click", () => handleGenerateReport("week"));
+        $("genMonthReportBtn").addEventListener("click", () => handleGenerateReport("month"));
+        $("copyReportBtn").addEventListener("click", () => {
+            if (!state.lastReport) {
+                return;
+            }
+            navigator.clipboard?.writeText(state.lastReport).then(() => {
+                showToast("已复制到剪贴板");
+            }).catch(() => {
+                showToast("请长按上方文字手动复制");
+            });
+        });
+
+        // Settings: Boundaries
+        $("addBoundaryBtn").addEventListener("click", () => {
+            const time = $("newBoundaryTime").value.trim();
+            const label = $("newBoundaryLabel").value.trim();
+            if (!time || !label) {
+                showToast("请填写时间段和名称");
+                return;
+            }
+            state.boundaries.push({ id: uid("b"), time, label });
+            $("newBoundaryTime").value = "";
+            $("newBoundaryLabel").value = "";
+            saveState(state);
+            renderSettings();
+            showToast("已添加不可打扰时段");
+        });
+
+        $("boundaryList").addEventListener("click", (e) => {
+            const btn = e.target.closest('[data-action="delete-boundary"]');
+            if (!btn) {
+                return;
+            }
+            state.boundaries = state.boundaries.filter((b) => b.id !== btn.dataset.id);
+            saveState(state);
+            renderSettings();
+            showToast("已删除该时段");
+        });
+
+        // Settings: API & Bark
+        $("saveApiBtn").addEventListener("click", () => {
+            state.settings.apiKey = $("apiKeyInput").value.trim();
+            state.settings.apiBase = $("apiBaseInput").value.trim() || "https://api.deepseek.com";
+            state.settings.apiModel = $("apiModelInput").value.trim() || "deepseek-chat";
+            saveState(state);
+            updateHeader();
+            showToast("DeepSeek 配置已保存到本机");
+        });
+
+        $("testApiBtn").addEventListener("click", async () => {
+            state.settings.apiKey = $("apiKeyInput").value.trim();
+            state.settings.apiBase = $("apiBaseInput").value.trim() || "https://api.deepseek.com";
+            state.settings.apiModel = $("apiModelInput").value.trim() || "deepseek-chat";
+            saveState(state);
+            if (!state.settings.apiKey) {
+                showToast("未填写 API Key，当前使用本地模式");
+                return;
+            }
+            showToast("正在测试 DeepSeek 连通性…");
+            try {
+                const reply = await callDeepSeek([{ role: "user", content: "只回复：连接成功" }], false);
+                showToast(`DeepSeek 测试成功：${(reply || "OK").slice(0, 20)}`);
+                updateHeader();
+            } catch (err) {
+                showToast(`连接失败：${err.message}`);
+            }
+        });
+
+        $("saveBarkBtn").addEventListener("click", () => {
+            state.settings.barkUrl = $("barkUrlInput").value.trim();
+            saveState(state);
+            showToast("Bark 推送地址已保存");
+        });
+
+        $("testBarkBtn").addEventListener("click", () => {
+            state.settings.barkUrl = $("barkUrlInput").value.trim();
+            saveState(state);
+            sendBarkNotification("☀️ 拾光测试提醒", "连接成功！以后安安睡着后，我会温柔提醒你做一件小事。");
+        });
+
+        // Backup & Reset
+        $("exportDataBtn").addEventListener("click", () => {
+            const blob = new Blob([JSON.stringify(state, null, 4)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `shiguang-backup-${getTodayStr()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("备份文件已下载");
+        });
+
+        $("importDataBtn").addEventListener("click", () => {
+            $("importFileInput").click();
+        });
+
+        $("importFileInput").addEventListener("change", (e) => {
+            const file = e.target.files?.[0];
+            if (!file) {
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const imported = JSON.parse(String(reader.result));
+                    if (!imported.tasks || !imported.boundaries) {
+                        throw new Error("格式不正确");
+                    }
+                    state = imported;
+                    saveState(state);
+                    renderAll();
+                    showToast("数据恢复成功 ✨");
+                } catch (err) {
+                    showToast("导入失败：备份文件格式不正确");
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        $("resetDemoBtn").addEventListener("click", () => {
+            const ok = window.confirm("确定要重置回初始示例数据吗？");
+            if (!ok) {
+                return;
+            }
+            state = createDefaultState();
+            state.todaySchedule = buildLocalSchedule(state);
+            saveState(state);
+            renderAll();
+            showToast("已恢复初始示例数据");
+        });
+    }
+
+    // Register Service Worker for PWA installability
+    if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    bindEvents();
+    renderAll();
+})();
+
+    </script>
+</body>
+</html>
