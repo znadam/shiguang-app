@@ -688,6 +688,59 @@ body {
     gap: 8px;
 }
 
+.boundary-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.boundary-form-box {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border);
+}
+
+.weekday-picker {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.weekday-chip {
+    border: 1px solid var(--border);
+    background: #FFFFFF;
+    color: var(--text-muted);
+    border-radius: 8px;
+    padding: 7px 0;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s ease;
+    font-family: inherit;
+}
+
+.weekday-chip:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.weekday-chip.active {
+    background: var(--primary);
+    color: #FFFFFF;
+    border-color: var(--primary);
+}
+
+.tag-today {
+    background: var(--primary-soft);
+    color: var(--primary);
+}
+
 /* Bottom Navigation */
 .bottom-nav {
     position: fixed;
@@ -951,11 +1004,48 @@ body {
                         <span class="card-hint">排程自动避开</span>
                     </div>
                     <div id="boundaryList"></div>
-                    <div class="inline-row" style="margin-top: 10px;">
-                        <input type="text" id="newBoundaryTime" class="input-field" placeholder="如 14:00-15:00" />
-                        <input type="text" id="newBoundaryLabel" class="input-field" placeholder="如 固定周会" />
+                    <div class="boundary-form-box">
+                        <div class="form-group">
+                            <label class="form-label" for="newBoundaryLabel">新增时间边界</label>
+                            <input type="text" id="newBoundaryLabel" class="input-field" placeholder="如：睡觉、午饭、项目例会" />
+                        </div>
+                        <div class="inline-row" style="margin-bottom: 10px;">
+                            <div>
+                                <label class="form-label" for="newBoundaryStart">开始时间</label>
+                                <input type="time" id="newBoundaryStart" class="input-field" value="09:30" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="newBoundaryEnd">结束时间</label>
+                                <input type="time" id="newBoundaryEnd" class="input-field" value="11:00" />
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newBoundaryRepeat">循环规则</label>
+                            <select id="newBoundaryRepeat" class="select-field">
+                                <option value="daily">每天循环（如吃饭、睡觉、陪安安）</option>
+                                <option value="weekdays">工作日循环（周一至周五）</option>
+                                <option value="weekly">每周指定星期几（如每周二例会）</option>
+                                <option value="weekend">周末循环（周六、周日）</option>
+                                <option value="once">仅指定某一天（临时安排）</option>
+                            </select>
+                        </div>
+                        <div class="form-group" id="weekdayPickerRow" style="display: none;">
+                            <div class="weekday-picker" id="weekdayPicker">
+                                <button type="button" class="weekday-chip" data-day="1">周一</button>
+                                <button type="button" class="weekday-chip active" data-day="2">周二</button>
+                                <button type="button" class="weekday-chip" data-day="3">周三</button>
+                                <button type="button" class="weekday-chip" data-day="4">周四</button>
+                                <button type="button" class="weekday-chip" data-day="5">周五</button>
+                                <button type="button" class="weekday-chip" data-day="6">周六</button>
+                                <button type="button" class="weekday-chip" data-day="0">周日</button>
+                            </div>
+                        </div>
+                        <div class="form-group" id="onceDateRow" style="display: none;">
+                            <label class="form-label" for="newBoundaryDate">生效日期</label>
+                            <input type="date" id="newBoundaryDate" class="input-field" />
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm btn-block" id="addBoundaryBtn">+ 添加时间边界</button>
                     </div>
-                    <button type="button" class="btn btn-soft btn-sm btn-block" id="addBoundaryBtn" style="margin-top: 8px;">+ 添加不可打扰时段</button>
                 </div>
 
                 <div class="card">
@@ -1095,9 +1185,12 @@ body {
                 barkUrl: ""
             },
             boundaries: [
-                { id: "b1", time: "09:00-09:30", label: "上班晨会 / 邮件整理（禁区）" },
-                { id: "b2", time: "18:00-19:00", label: "晚饭与家庭时间（禁区）" },
-                { id: "b3", time: "19:00-20:00", label: "陪安安洗漱哄睡（禁区）" }
+                { id: "b1", time: "09:00-09:30", label: "上班晨会 / 邮件整理", repeat: "weekdays", weekdays: [1, 2, 3, 4, 5] },
+                { id: "b2", time: "09:30-11:00", label: "项目例会", repeat: "weekly", weekdays: [2] },
+                { id: "b3", time: "12:00-12:40", label: "午饭时间", repeat: "daily", weekdays: [] },
+                { id: "b4", time: "18:00-19:00", label: "晚饭与家庭时间", repeat: "daily", weekdays: [] },
+                { id: "b5", time: "19:00-20:00", label: "陪安安洗漱哄睡", repeat: "daily", weekdays: [] },
+                { id: "b6", time: "23:30-07:30", label: "睡觉休息", repeat: "daily", weekdays: [] }
             ],
             tasks: [
                 {
@@ -1230,18 +1323,81 @@ body {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
     }
 
+    const WEEKDAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"];
+
+    function normalizeBoundary(b) {
+        return {
+            ...b,
+            repeat: b.repeat || "daily",
+            weekdays: Array.isArray(b.weekdays) ? b.weekdays : [],
+            date: b.date || ""
+        };
+    }
+
+    function isBoundaryActiveToday(rawBoundary) {
+        const b = normalizeBoundary(rawBoundary);
+        const now = new Date();
+        const dow = now.getDay();
+        const today = getTodayStr();
+        if (b.repeat === "daily") {
+            return true;
+        }
+        if (b.repeat === "weekdays") {
+            return dow >= 1 && dow <= 5;
+        }
+        if (b.repeat === "weekend") {
+            return dow === 0 || dow === 6;
+        }
+        if (b.repeat === "weekly") {
+            return b.weekdays.includes(dow);
+        }
+        if (b.repeat === "once") {
+            return b.date === today;
+        }
+        return true;
+    }
+
+    function formatBoundaryRule(rawBoundary) {
+        const b = normalizeBoundary(rawBoundary);
+        if (b.repeat === "daily") {
+            return "每天循环";
+        }
+        if (b.repeat === "weekdays") {
+            return "工作日 (一至五)";
+        }
+        if (b.repeat === "weekend") {
+            return "周末 (六、日)";
+        }
+        if (b.repeat === "weekly") {
+            if (!b.weekdays.length) {
+                return "每周";
+            }
+            const sorted = [...b.weekdays].sort((a, c) => ((a + 6) % 7) - ((c + 6) % 7));
+            return `每周${sorted.map((d) => WEEKDAY_NAMES[d]).join("、")}`;
+        }
+        if (b.repeat === "once") {
+            return b.date ? `${b.date} 单次` : "指定日期";
+        }
+        return "每天循环";
+    }
+
+    function getActiveBoundariesToday(st) {
+        return (st.boundaries || []).map(normalizeBoundary).filter(isBoundaryActiveToday);
+    }
+
     function buildLocalSchedule(st) {
         const items = [];
         const energy = st.energy || "medium";
 
-        // 1. Add locked boundaries
-        st.boundaries.forEach((b) => {
+        // 1. Add locked boundaries that are active today
+        getActiveBoundariesToday(st).forEach((b) => {
+            const startHour = parseInt((b.time || "09:00").slice(0, 2), 10);
             let slot = "work_gap";
-            if (b.time.startsWith("12") || b.time.startsWith("13")) {
+            if (startHour >= 12 && startHour < 14) {
                 slot = "noon";
-            } else if (b.time.startsWith("18") || b.time.startsWith("19")) {
+            } else if (startHour >= 18 && startHour < 20) {
                 slot = "family_lock";
-            } else if (b.time.startsWith("20") || b.time.startsWith("21") || b.time.startsWith("22")) {
+            } else if (startHour >= 20 || startHour < 7) {
                 slot = "golden_evening";
             }
             items.push({
@@ -1249,7 +1405,7 @@ body {
                 taskId: null,
                 slot,
                 time: b.time,
-                title: b.label,
+                title: `${b.label}（${formatBoundaryRule(b)}）`,
                 category: "relax",
                 duration: 0,
                 locked: true,
@@ -1740,15 +1896,23 @@ body {
             listEl.innerHTML = `<div class="empty-state">暂无禁区，可在下方添加。</div>`;
             return;
         }
-        listEl.innerHTML = state.boundaries.map((b) => `
-            <div class="boundary-item">
-                <div>
-                    <div style="font-size: 13.5px; font-weight: 600;">${escapeHtml(b.label)}</div>
-                    <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(b.time)}</div>
+        listEl.innerHTML = state.boundaries.map((raw) => {
+            const b = normalizeBoundary(raw);
+            const activeToday = isBoundaryActiveToday(b);
+            return `
+                <div class="boundary-item">
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="font-size: 13.5px; font-weight: 600;">${escapeHtml(b.label)}</div>
+                        <div class="boundary-meta">
+                            <span>${escapeHtml(b.time)}</span>
+                            <span class="tag">${escapeHtml(formatBoundaryRule(b))}</span>
+                            ${activeToday ? `<span class="tag tag-today">今日生效</span>` : `<span class="tag">今日不生效</span>`}
+                        </div>
+                    </div>
+                    <button type="button" class="icon-btn" data-action="delete-boundary" data-id="${b.id}" title="删除">✕</button>
                 </div>
-                <button type="button" class="icon-btn" data-action="delete-boundary" data-id="${b.id}" title="删除">✕</button>
-            </div>
-        `).join("");
+            `;
+        }).join("");
     }
 
     function renderAll() {
@@ -1892,10 +2056,17 @@ body {
                     .filter((t) => t.pool !== "idea" && !t.completed)
                     .map((t) => ({ id: t.id, title: t.title, pool: t.pool, category: t.category, duration: t.duration, deadline: t.deadline }));
 
+                const activeBoundaries = getActiveBoundariesToday(state).map((b) => ({
+                    time: b.time,
+                    label: b.label,
+                    rule: formatBoundaryRule(b)
+                }));
+
                 const prompt = [
-                    "你是温柔务实的私人日程助手，请根据用户当前精力、时间禁区和任务库，安排今天的推荐时间表（不是死板枷锁，避免排太满引发逃避）。",
+                    "你是温柔务实的私人日程助手，请根据用户当前精力、今天生效的时间禁区和任务库，安排今天的推荐时间表（不是死板枷锁，避免排太满引发逃避）。",
+                    `今天日期：${getTodayStr()}（周${WEEKDAY_NAMES[new Date().getDay()]}）`,
                     `当前精力：${ENERGY_LABELS[state.energy]}`,
-                    `刚性禁区：${JSON.stringify(state.boundaries)}`,
+                    `今天生效的刚性禁区（绝对不能占用）：${JSON.stringify(activeBoundaries)}`,
                     `可选任务：${JSON.stringify(candidateTasks)}`,
                     "返回 JSON：{\"items\":[{\"taskId\":\"原任务id\",\"slot\":\"work_gap|noon|golden_evening\",\"time\":\"如 20:10 - 20:35\",\"title\":\"任务标题\",\"category\":\"focus|relax|chore\",\"duration\":20,\"pool\":\"habit|deadline|wish\"}]}。",
                     "注意：晚上安安睡后(golden_evening)如果精力疲惫，只安排1-2件轻松治愈或简单家务，绝不排高强度费脑任务。"
@@ -2158,19 +2329,78 @@ body {
         });
 
         // Settings: Boundaries
-        $("addBoundaryBtn").addEventListener("click", () => {
-            const time = $("newBoundaryTime").value.trim();
-            const label = $("newBoundaryLabel").value.trim();
-            if (!time || !label) {
-                showToast("请填写时间段和名称");
+        const repeatSelect = $("newBoundaryRepeat");
+        const weekdayRow = $("weekdayPickerRow");
+        const onceDateRow = $("onceDateRow");
+
+        function syncBoundaryFormVisibility() {
+            const val = repeatSelect.value;
+            weekdayRow.style.display = val === "weekly" ? "block" : "none";
+            onceDateRow.style.display = val === "once" ? "block" : "none";
+        }
+
+        repeatSelect.addEventListener("change", syncBoundaryFormVisibility);
+        syncBoundaryFormVisibility();
+
+        $("weekdayPicker").addEventListener("click", (e) => {
+            const chip = e.target.closest(".weekday-chip");
+            if (!chip) {
                 return;
             }
-            state.boundaries.push({ id: uid("b"), time, label });
-            $("newBoundaryTime").value = "";
+            chip.classList.toggle("active");
+        });
+
+        function refreshScheduleLocks() {
+            const nonLocks = state.todaySchedule.filter((item) => !item.locked);
+            const freshLocks = buildLocalSchedule(state).filter((item) => item.locked);
+            state.todaySchedule = [...freshLocks, ...nonLocks];
+        }
+
+        $("addBoundaryBtn").addEventListener("click", () => {
+            const start = $("newBoundaryStart").value.trim();
+            const end = $("newBoundaryEnd").value.trim();
+            const label = $("newBoundaryLabel").value.trim();
+            const repeat = repeatSelect.value;
+            const date = $("newBoundaryDate").value.trim();
+
+            if (!start || !end || !label) {
+                showToast("请填写起止时间和名称");
+                return;
+            }
+
+            let weekdays = [];
+            if (repeat === "weekly") {
+                weekdays = [...document.querySelectorAll("#weekdayPicker .weekday-chip.active")]
+                    .map((el) => Number(el.dataset.day));
+                if (!weekdays.length) {
+                    showToast("请至少勾选一个星期几");
+                    return;
+                }
+            } else if (repeat === "weekdays") {
+                weekdays = [1, 2, 3, 4, 5];
+            } else if (repeat === "weekend") {
+                weekdays = [0, 6];
+            }
+
+            if (repeat === "once" && !date) {
+                showToast("请选择生效日期");
+                return;
+            }
+
+            state.boundaries.push({
+                id: uid("b"),
+                time: `${start}-${end}`,
+                label,
+                repeat,
+                weekdays,
+                date: repeat === "once" ? date : ""
+            });
             $("newBoundaryLabel").value = "";
+            refreshScheduleLocks();
             saveState(state);
             renderSettings();
-            showToast("已添加不可打扰时段");
+            renderSchedule();
+            showToast("已添加时间边界并同步今日排程 ✨");
         });
 
         $("boundaryList").addEventListener("click", (e) => {
@@ -2179,8 +2409,10 @@ body {
                 return;
             }
             state.boundaries = state.boundaries.filter((b) => b.id !== btn.dataset.id);
+            refreshScheduleLocks();
             saveState(state);
             renderSettings();
+            renderSchedule();
             showToast("已删除该时段");
         });
 
