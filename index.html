@@ -1403,96 +1403,170 @@ body {
         return (st.boundaries || []).map(normalizeBoundary).filter(isBoundaryActiveToday);
     }
 
-    function buildLocalSchedule(st) {
+    function parseHHMM(str) {
+        const m = String(str || "").match(/(\d{1,2}):(\d{2})/);
+        if (!m) {
+            return null;
+        }
+        return Number(m[1]) * 60 + Number(m[2]);
+    }
+
+    function formatMin(totalMin) {
+        const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMin)));
+        const h = String(Math.floor(clamped / 60)).padStart(2, "0");
+        const m = String(clamped % 60).padStart(2, "0");
+        return `${h}:${m}`;
+    }
+
+    function getNowStartMin() {
+        const now = new Date();
+        const raw = now.getHours() * 60 + now.getMinutes();
+        return Math.min(23 * 60 + 55, Math.ceil(raw / 5) * 5);
+    }
+
+    function parseBoundaryIntervals(b) {
+        const matches = String(b.time || "").match(/\d{1,2}:\d{2}/g);
+        if (!matches || matches.length < 2) {
+            return [];
+        }
+        const s = parseHHMM(matches[0]);
+        const e = parseHHMM(matches[1]);
+        if (s === null || e === null) {
+            return [];
+        }
+        if (e <= s) {
+            return [[0, e], [s, 1440]];
+        }
+        return [[s, e]];
+    }
+
+    function slotForMinute(startMin) {
+        if (startMin >= 12 * 60 && startMin < 14 * 60) {
+            return "noon";
+        }
+        if (startMin >= 18 * 60 && startMin < 20 * 60) {
+            return "family_lock";
+        }
+        if (startMin >= 20 * 60 || startMin < 7 * 60) {
+            return "golden_evening";
+        }
+        return "work_gap";
+    }
+
+    function findFreeWindow(startCursor, duration, blockedIntervals, dayEndMin) {
+        let cursor = startCursor;
+        const dur = Math.max(5, Number(duration) || 15);
+        for (let guard = 0; guard < 30; guard += 1) {
+            if (cursor + dur > dayEndMin) {
+                return null;
+            }
+            const conflict = blockedIntervals.find(([bs, be]) => cursor < be && (cursor + dur) > bs);
+            if (!conflict) {
+                return [cursor, cursor + dur];
+            }
+            cursor = Math.max(cursor + 5, conflict[1] + 5);
+        }
+        return null;
+    }
+
+    function buildLocalSchedule(st, customStartMin) {
         const items = [];
         const energy = st.energy || "medium";
+        const today = getTodayStr();
+        const nowMin = typeof customStartMin === "number" ? customStartMin : getNowStartMin();
 
-        // 1. Add locked boundaries that are active today
-        getActiveBoundariesToday(st).forEach((b) => {
-            const startHour = parseInt((b.time || "09:00").slice(0, 2), 10);
-            let slot = "work_gap";
-            if (startHour >= 12 && startHour < 14) {
-                slot = "noon";
-            } else if (startHour >= 18 && startHour < 20) {
-                slot = "family_lock";
-            } else if (startHour >= 20 || startHour < 7) {
-                slot = "golden_evening";
-            }
-            items.push({
-                id: `lock_${b.id}`,
-                taskId: null,
-                slot,
-                time: b.time,
-                title: `${b.label}（${formatBoundaryRule(b)}）`,
-                category: "relax",
-                duration: 0,
-                locked: true,
-                done: false,
-                postponed: false
+        // Keep already completed items from today
+        const preservedDone = (st.scheduleDate === today && Array.isArray(st.todaySchedule))
+            ? st.todaySchedule.filter((i) => !i.locked && i.done)
+            : [];
+        const doneTaskIds = new Set(preservedDone.map((i) => i.taskId).filter(Boolean));
+        preservedDone.forEach((i) => items.push(i));
+
+        // 1. Collect active boundaries today & blocked intervals
+        const activeBoundaries = getActiveBoundariesToday(st);
+        const blockedIntervals = [];
+        let dayEndMin = 23 * 60 + 30;
+
+        activeBoundaries.forEach((b) => {
+            const intervals = parseBoundaryIntervals(b);
+            intervals.forEach(([s, e]) => {
+                blockedIntervals.push([s, e]);
+                if (s >= 21 * 60 + 30 && e === 1440 && s < dayEndMin) {
+                    dayEndMin = s;
+                }
             });
+
+            // Only display boundaries that haven't finished yet
+            const stillUpcoming = intervals.some(([s, e]) => e > nowMin && !(s === 0 && e <= 8 * 60 && nowMin >= 8 * 60));
+            if (stillUpcoming) {
+                const startM = parseHHMM((b.time || "").split("-")[0]) ?? 540;
+                items.push({
+                    id: `lock_${b.id}`,
+                    taskId: null,
+                    slot: slotForMinute(startM),
+                    time: b.time,
+                    sortMin: startM,
+                    title: `${b.label}（${formatBoundaryRule(b)}）`,
+                    category: "relax",
+                    duration: 0,
+                    locked: true,
+                    done: false,
+                    postponed: false
+                });
+            }
         });
 
-        // 2. Always include daily habits
-        const habits = st.tasks.filter((t) => t.pool === "habit");
-        habits.forEach((t, idx) => {
-            const slot = t.preferredSlot || (idx === 0 ? "work_gap" : "noon");
+        blockedIntervals.sort((a, b) => a[0] - b[0]);
+
+        // 2. Build candidate task queue (skip tasks already done today)
+        const habits = st.tasks.filter((t) => t.pool === "habit" && !doneTaskIds.has(t.id));
+        const deadlines = st.tasks
+            .filter((t) => t.pool === "deadline" && !t.completed && !doneTaskIds.has(t.id))
+            .slice(0, energy === "low" ? 1 : 2);
+        const wishes = st.tasks.filter((t) => t.pool === "wish" && !t.completed && !doneTaskIds.has(t.id));
+        const preferredWishes = energy === "low"
+            ? wishes.filter((t) => t.category !== "focus")
+            : wishes;
+        const chosenWishes = (preferredWishes.length ? preferredWishes : wishes).slice(0, energy === "low" ? 1 : 2);
+
+        const queue = [];
+        // If it's already evening (>= 20:00) and low energy, put easy wishes first
+        if (nowMin >= 20 * 60 && energy === "low") {
+            queue.push(...chosenWishes, ...habits.filter((h) => h.category !== "focus"));
+        } else {
+            queue.push(...habits, ...deadlines, ...chosenWishes);
+        }
+
+        // 3. Allocate real non-overlapping time slots starting from NOW
+        let cursor = nowMin;
+        queue.forEach((t) => {
+            const win = findFreeWindow(cursor, t.duration || 15, blockedIntervals, dayEndMin);
+            if (!win) {
+                return;
+            }
+            const [s, e] = win;
             items.push({
                 id: uid("sched"),
                 taskId: t.id,
-                slot,
-                time: slot === "work_gap" ? "10:15 - 10:40" : "12:30 - 12:40",
+                slot: slotForMinute(s),
+                time: `${formatMin(s)} - ${formatMin(e)}`,
+                sortMin: s,
                 title: t.title,
                 category: t.category,
                 duration: t.duration || 15,
-                pool: t.pool,
-                locked: false,
-                done: false,
-                postponed: false
-            });
-        });
-
-        // 3. Include urgent deadlines (limit 1 if low energy, else 2)
-        const deadlines = st.tasks
-            .filter((t) => t.pool === "deadline" && !t.completed)
-            .slice(0, energy === "low" ? 1 : 2);
-        deadlines.forEach((t) => {
-            items.push({
-                id: uid("sched"),
-                taskId: t.id,
-                slot: t.preferredSlot || "work_gap",
-                time: "15:00 - 15:45",
-                title: t.title,
-                category: t.category,
-                duration: t.duration || 30,
                 pool: t.pool,
                 deadline: t.deadline || "",
                 locked: false,
                 done: false,
                 postponed: false
             });
+            cursor = e + 10;
         });
 
-        // 4. Pick 1-2 wishes for golden evening based on energy
-        const wishes = st.tasks.filter((t) => t.pool === "wish" && !t.completed);
-        const preferredWishes = energy === "low"
-            ? wishes.filter((t) => t.category !== "focus")
-            : wishes;
-        const chosenWishes = (preferredWishes.length ? preferredWishes : wishes).slice(0, energy === "low" ? 1 : 2);
-
-        chosenWishes.forEach((t, idx) => {
-            items.push({
-                id: uid("sched"),
-                taskId: t.id,
-                slot: "golden_evening",
-                time: idx === 0 ? "20:10 - 20:35" : "20:50 - 21:15",
-                title: t.title,
-                category: t.category,
-                duration: t.duration || 20,
-                pool: t.pool,
-                locked: false,
-                done: false,
-                postponed: false
-            });
+        items.sort((a, b) => {
+            const am = typeof a.sortMin === "number" ? a.sortMin : (parseHHMM(a.time) ?? 9999);
+            const bm = typeof b.sortMin === "number" ? b.sortMin : (parseHHMM(b.time) ?? 9999);
+            return am - bm;
         });
 
         return items;
@@ -2170,11 +2244,19 @@ body {
         btn.disabled = true;
         btn.textContent = "正在为你排程…";
 
+        const nowStartMin = getNowStartMin();
+        const nowStr = formatMin(nowStartMin);
+
         try {
             let generated = null;
             if ((state.settings.apiKey || "").trim()) {
+                const preservedDone = (state.scheduleDate === getTodayStr() && Array.isArray(state.todaySchedule))
+                    ? state.todaySchedule.filter((i) => !i.locked && i.done)
+                    : [];
+                const doneTaskIds = new Set(preservedDone.map((i) => i.taskId).filter(Boolean));
+
                 const candidateTasks = state.tasks
-                    .filter((t) => t.pool !== "idea" && !t.completed)
+                    .filter((t) => t.pool !== "idea" && !t.completed && !doneTaskIds.has(t.id))
                     .map((t) => ({ id: t.id, title: t.title, pool: t.pool, category: t.category, duration: t.duration, deadline: t.deadline }));
 
                 const activeBoundaries = getActiveBoundariesToday(state).map((b) => ({
@@ -2184,46 +2266,61 @@ body {
                 }));
 
                 const prompt = [
-                    "你是温柔务实的私人日程助手，请根据用户当前精力、今天生效的时间禁区和任务库，安排今天的推荐时间表（不是死板枷锁，避免排太满引发逃避）。",
-                    `今天日期：${getTodayStr()}（周${WEEKDAY_NAMES[new Date().getDay()]}）`,
+                    "你是温柔务实的私人日程助手，请根据当前时刻、用户精力、今天剩余生效的时间禁区和未完成任务，安排今天【剩余时间】的推荐时间表。",
+                    `今天日期：${getTodayStr()}（周${WEEKDAY_NAMES[new Date().getDay()]}），当前时刻：${nowStr}。`,
+                    `硬性要求：必须严格从 ${nowStr} 之后开始排程，绝对不要排任何已经过去的时间段！不要超过晚上睡觉时间。`,
                     `当前精力：${ENERGY_LABELS[state.energy]}`,
                     `今天生效的刚性禁区（绝对不能占用）：${JSON.stringify(activeBoundaries)}`,
-                    `可选任务：${JSON.stringify(candidateTasks)}`,
-                    "返回 JSON：{\"items\":[{\"taskId\":\"原任务id\",\"slot\":\"work_gap|noon|golden_evening\",\"time\":\"如 20:10 - 20:35\",\"title\":\"任务标题\",\"category\":\"focus|relax|chore\",\"duration\":20,\"pool\":\"habit|deadline|wish\"}]}。",
+                    `可选未完成任务：${JSON.stringify(candidateTasks)}`,
+                    "返回 JSON：{\"items\":[{\"taskId\":\"原任务id\",\"slot\":\"work_gap|noon|golden_evening\",\"time\":\"如 20:15 - 20:35\",\"title\":\"任务标题\",\"category\":\"focus|relax|chore\",\"duration\":20,\"pool\":\"habit|deadline|wish\"}]}。",
                     "注意：晚上安安睡后(golden_evening)如果精力疲惫，只安排1-2件轻松治愈或简单家务，绝不排高强度费脑任务。"
                 ].join("\n");
 
                 const res = await callDeepSeek([{ role: "user", content: prompt }], true);
                 if (res && Array.isArray(res.items) && res.items.length) {
-                    const locks = buildLocalSchedule(state).filter((i) => i.locked);
-                    const aiItems = res.items.map((item) => ({
-                        id: uid("sched"),
-                        taskId: item.taskId || null,
-                        slot: ["work_gap", "noon", "golden_evening"].includes(item.slot) ? item.slot : "golden_evening",
-                        time: item.time || "灵活时段",
-                        title: item.title,
-                        category: item.category || "relax",
-                        duration: Number(item.duration) || 20,
-                        pool: item.pool || "wish",
-                        locked: false,
-                        done: false,
-                        postponed: false
-                    }));
-                    generated = [...locks, ...aiItems];
+                    const locks = buildLocalSchedule(state, nowStartMin).filter((i) => i.locked);
+                    const aiItems = res.items
+                        .map((item) => {
+                            const startM = parseHHMM(item.time);
+                            return {
+                                id: uid("sched"),
+                                taskId: item.taskId || null,
+                                slot: startM !== null ? slotForMinute(startM) : (["work_gap", "noon", "golden_evening"].includes(item.slot) ? item.slot : "golden_evening"),
+                                time: item.time || `${nowStr} 之后`,
+                                sortMin: startM !== null ? startM : nowStartMin,
+                                title: item.title,
+                                category: item.category || "relax",
+                                duration: Number(item.duration) || 20,
+                                pool: item.pool || "wish",
+                                locked: false,
+                                done: false,
+                                postponed: false
+                            };
+                        })
+                        .filter((item) => item.sortMin >= nowStartMin - 5);
+                    if (aiItems.length) {
+                        generated = [...preservedDone, ...locks, ...aiItems].sort((a, b) => (a.sortMin ?? 9999) - (b.sortMin ?? 9999));
+                    }
                 }
             }
 
             state.scheduleDate = getTodayStr();
-            state.todaySchedule = generated || buildLocalSchedule(state);
+            state.todaySchedule = generated || buildLocalSchedule(state, nowStartMin);
             saveState(state);
             renderSchedule();
-            showToast(generated ? "DeepSeek 已按你的精力排好今天 ✨" : "已按当前精力生成柔性推荐表 ✨");
+
+            const remainingTasks = state.todaySchedule.filter((i) => !i.locked && !i.done && !i.postponed).length;
+            if (remainingTasks === 0) {
+                showToast(`现在已经 ${nowStr} 了，今晚早点休息吧 🌙`);
+            } else {
+                showToast(generated ? `DeepSeek 已从 ${nowStr} 起排好剩余时间 ✨` : `已从 ${nowStr} 起重新排好剩余时间 ✨`);
+            }
         } catch (err) {
             state.scheduleDate = getTodayStr();
-            state.todaySchedule = buildLocalSchedule(state);
+            state.todaySchedule = buildLocalSchedule(state, nowStartMin);
             saveState(state);
             renderSchedule();
-            showToast("AI 响应异常，已切换本地智能排程");
+            showToast(`AI 暂不可用，已用本地引擎从 ${nowStr} 起重排`);
         } finally {
             btn.disabled = false;
             btn.textContent = "✨ 一键智能排今天";
