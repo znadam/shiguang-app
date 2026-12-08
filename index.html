@@ -79,6 +79,26 @@ body {
     font-weight: 700;
     letter-spacing: 0.5px;
     color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.version-pill {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    letter-spacing: 0;
+}
+
+.version-footer {
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-muted);
+    padding: 8px 0 18px;
 }
 
 .brand-sub {
@@ -836,7 +856,7 @@ body {
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光</h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v6</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1077,16 +1097,25 @@ body {
 
                 <div class="card">
                     <div class="card-title-row">
-                        <h2 class="card-title">Bark 手机推送提醒</h2>
-                        <span class="card-hint">iPhone 原生弹窗</span>
+                        <h2 class="card-title">全自动到点推送（Bark + 云端）</h2>
+                        <span class="tag" id="cloudStatusBadge">未连接云端</span>
                     </div>
                     <div class="form-group">
-                        <label class="form-label" for="barkUrlInput">Bark 推送地址 / Key</label>
+                        <label class="form-label" for="barkUrlInput">1. Bark 推送地址 / Key</label>
                         <input type="text" id="barkUrlInput" class="input-field" placeholder="https://api.day.app/你的Key/" />
-                        <div class="form-help">在 App Store 下载免费 App「Bark」，复制里面的推送链接贴在这里即可。</div>
+                        <div class="form-help">在 App Store 下载免费 App「Bark」，复制里面的推送链接贴在这里。</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="cloudPushUrlInput">2. 云端定时推送地址（Cloudflare Worker）</label>
+                        <input type="text" id="cloudPushUrlInput" class="input-field" placeholder="https://shiguang-push.你的账号.workers.dev" />
+                        <div class="form-help">填好后，每次排程/打卡/自动顺延都会静默同步到云端，到点自动给手机发弹窗，彻底零操作。</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="cloudSyncTokenInput">3. 同步口令</label>
+                        <input type="text" id="cloudSyncTokenInput" class="input-field" value="shiguang2026" />
                     </div>
                     <div class="inline-row">
-                        <button type="button" class="btn btn-primary btn-sm" id="saveBarkBtn">保存 Bark</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="saveBarkBtn">保存并同步云端</button>
                         <button type="button" class="btn btn-accent btn-sm" id="testBarkBtn">发一条测试通知</button>
                     </div>
                 </div>
@@ -1118,6 +1147,7 @@ body {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
+                <div class="version-footer">当前版本：拾光 v6 · 云端全自动推送版</div>
             </section>
         </main>
 
@@ -1148,6 +1178,7 @@ body {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
+    const APP_VERSION = "v6";
 
     const ENERGY_LABELS = {
         high: "精力不错",
@@ -1200,7 +1231,9 @@ body {
                 apiKey: "",
                 apiBase: "https://api.deepseek.com",
                 apiModel: "deepseek-chat",
-                barkUrl: ""
+                barkUrl: "",
+                cloudPushUrl: "",
+                cloudSyncToken: "shiguang2026"
             },
             boundaries: [
                 { id: "b1", time: "09:00-09:30", label: "上班晨会 / 邮件整理", repeat: "weekdays", weekdays: [1, 2, 3, 4, 5] },
@@ -1692,6 +1725,7 @@ body {
 
         saveState(state);
         renderSchedule();
+        syncScheduleToCloud(true);
 
         if (!silent) {
             if (shiftedCount > 0 && movedTomorrowCount > 0) {
@@ -1916,6 +1950,60 @@ body {
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1500);
         showToast(`已生成 ${items.length} 条日历提醒，请在弹出的日历中点「全部添加」📅`);
+    }
+
+    async function syncScheduleToCloud(silent) {
+        const base = (state.settings.cloudPushUrl || "").trim().replace(/\/+$/, "");
+        const barkUrl = (state.settings.barkUrl || "").trim();
+        if (!base || !barkUrl) {
+            if (!silent) {
+                showToast("请先同时填写 Bark 地址和云端推送服务地址");
+            }
+            return false;
+        }
+
+        const token = (state.settings.cloudSyncToken || "shiguang2026").trim();
+        const items = (state.todaySchedule || [])
+            .filter((i) => !i.locked && !i.postponed)
+            .map((i) => {
+                const startMin = typeof i.sortMin === "number" ? i.sortMin : parseHHMM(i.time);
+                return {
+                    id: i.id,
+                    title: i.title,
+                    startMin,
+                    duration: Number(i.duration) || 15,
+                    done: Boolean(i.done)
+                };
+            })
+            .filter((i) => i.startMin !== null && !Number.isNaN(i.startMin));
+
+        try {
+            const resp = await fetch(`${base}/sync`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Sync-Token": token
+                },
+                body: JSON.stringify({
+                    date: state.scheduleDate || getTodayStr(),
+                    barkUrl,
+                    items
+                })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.ok) {
+                throw new Error(data.error || `HTTP ${resp.status}`);
+            }
+            if (!silent) {
+                showToast(`☁️ 云端同步成功！已托管 ${data.syncedCount ?? items.length} 条到点推送`);
+            }
+            return true;
+        } catch (err) {
+            if (!silent) {
+                showToast(`云端同步失败：${err.message}`);
+            }
+            return false;
+        }
     }
 
     async function sendBarkNotification(title, body) {
@@ -2219,6 +2307,14 @@ body {
         $("apiBaseInput").value = state.settings.apiBase || "https://api.deepseek.com";
         $("apiModelInput").value = state.settings.apiModel || "deepseek-chat";
         $("barkUrlInput").value = state.settings.barkUrl || "";
+        $("cloudPushUrlInput").value = state.settings.cloudPushUrl || "";
+        $("cloudSyncTokenInput").value = state.settings.cloudSyncToken || "shiguang2026";
+        const cloudBadge = $("cloudStatusBadge");
+        if (cloudBadge) {
+            const enabled = Boolean((state.settings.cloudPushUrl || "").trim() && (state.settings.barkUrl || "").trim());
+            cloudBadge.textContent = enabled ? "☁️ 全自动推送已开启" : "未连接云端";
+            cloudBadge.className = enabled ? "tag tag-today" : "tag";
+        }
 
         const listEl = $("boundaryList");
         if (!state.boundaries.length) {
@@ -2292,6 +2388,7 @@ body {
 
         saveState(state);
         renderAll();
+        syncScheduleToCloud(true);
     }
 
     function postponeScheduleItem(schedId) {
@@ -2302,6 +2399,7 @@ body {
         item.postponed = true;
         saveState(state);
         renderSchedule();
+        syncScheduleToCloud(true);
         showToast("没关系，已温柔顺延，换一件更顺手的 🌿");
     }
 
@@ -2442,6 +2540,7 @@ body {
             state.todaySchedule = generated || buildLocalSchedule(state, nowStartMin);
             saveState(state);
             renderSchedule();
+            syncScheduleToCloud(true);
 
             const remainingTasks = state.todaySchedule.filter((i) => !i.locked && !i.done && !i.postponed).length;
             if (remainingTasks === 0) {
@@ -2809,14 +2908,23 @@ body {
 
         $("saveBarkBtn").addEventListener("click", () => {
             state.settings.barkUrl = $("barkUrlInput").value.trim();
+            state.settings.cloudPushUrl = $("cloudPushUrlInput").value.trim();
+            state.settings.cloudSyncToken = $("cloudSyncTokenInput").value.trim() || "shiguang2026";
             saveState(state);
-            showToast("Bark 推送地址已保存");
+            renderSettings();
+            if (state.settings.cloudPushUrl && state.settings.barkUrl) {
+                syncScheduleToCloud(false);
+            } else {
+                showToast("Bark 推送配置已保存");
+            }
         });
 
         $("testBarkBtn").addEventListener("click", () => {
             state.settings.barkUrl = $("barkUrlInput").value.trim();
+            state.settings.cloudPushUrl = $("cloudPushUrlInput").value.trim();
+            state.settings.cloudSyncToken = $("cloudSyncTokenInput").value.trim() || "shiguang2026";
             saveState(state);
-            sendBarkNotification("☀️ 拾光测试提醒", "连接成功！以后安安睡着后，我会温柔提醒你做一件小事。");
+            sendBarkNotification("☀️ 拾光测试提醒", `连接成功（${APP_VERSION}）！以后到点我会准时弹窗提醒你。`);
         });
 
         $("copyAppUrlBtn").addEventListener("click", () => {
