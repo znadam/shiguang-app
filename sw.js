@@ -1,4 +1,4 @@
-const CACHE_NAME = "shiguang-pwa-v7";
+const CACHE_NAME = "shiguang-pwa-v8";
 const ASSETS = [
     "./",
     "./index.html",
