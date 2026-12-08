@@ -1572,6 +1572,139 @@ body {
         return items;
     }
 
+    function parseEndMin(item) {
+        const matches = String(item.time || "").match(/\d{1,2}:\d{2}/g);
+        if (matches && matches.length >= 2) {
+            return parseHHMM(matches[1]);
+        }
+        if (matches && matches.length === 1) {
+            const s = parseHHMM(matches[0]);
+            return s !== null ? s + (Number(item.duration) || 15) : null;
+        }
+        return null;
+    }
+
+    function autoRescheduleOverdue(silent) {
+        if (!state || state.scheduleDate !== getTodayStr() || !Array.isArray(state.todaySchedule)) {
+            return false;
+        }
+        const now = new Date();
+        const currentMin = now.getHours() * 60 + now.getMinutes();
+
+        const overdueItems = state.todaySchedule.filter((item) => {
+            if (item.locked || item.done || item.postponed) {
+                return false;
+            }
+            const endM = parseEndMin(item);
+            return endM !== null && currentMin > endM;
+        });
+
+        if (!overdueItems.length) {
+            return false;
+        }
+
+        const nowStartMin = getNowStartMin();
+        const activeBoundaries = getActiveBoundariesToday(state);
+        const blockedIntervals = [];
+        let dayEndMin = 23 * 60 + 30;
+        const freshLocks = [];
+
+        activeBoundaries.forEach((b) => {
+            const intervals = parseBoundaryIntervals(b);
+            intervals.forEach(([s, e]) => {
+                blockedIntervals.push([s, e]);
+                if (s >= 21 * 60 + 30 && e === 1440 && s < dayEndMin) {
+                    dayEndMin = s;
+                }
+            });
+            const stillUpcoming = intervals.some(([s, e]) => e > nowStartMin && !(s === 0 && e <= 8 * 60 && nowStartMin >= 8 * 60));
+            if (stillUpcoming) {
+                const startM = parseHHMM((b.time || "").split("-")[0]) ?? 540;
+                freshLocks.push({
+                    id: `lock_${b.id}`,
+                    taskId: null,
+                    slot: slotForMinute(startM),
+                    time: b.time,
+                    sortMin: startM,
+                    title: `${b.label}（${formatBoundaryRule(b)}）`,
+                    category: "relax",
+                    duration: 0,
+                    locked: true,
+                    done: false,
+                    postponed: false
+                });
+            }
+        });
+
+        blockedIntervals.sort((a, b) => a[0] - b[0]);
+
+        const doneItems = state.todaySchedule.filter((i) => !i.locked && i.done);
+        const postponedItems = state.todaySchedule.filter((i) => !i.locked && !i.done && i.postponed);
+        const remainingPending = state.todaySchedule
+            .filter((i) => !i.locked && !i.done && !i.postponed)
+            .sort((a, b) => {
+                const am = typeof a.sortMin === "number" ? a.sortMin : (parseHHMM(a.time) ?? 9999);
+                const bm = typeof b.sortMin === "number" ? b.sortMin : (parseHHMM(b.time) ?? 9999);
+                return am - bm;
+            });
+
+        let cursor = nowStartMin;
+        let shiftedCount = 0;
+        let movedTomorrowCount = 0;
+        const rescheduled = [];
+
+        remainingPending.forEach((item) => {
+            const startM = parseHHMM(item.time);
+            const endM = parseEndMin(item);
+            const isOverdue = endM !== null && currentMin > endM;
+            const overlapsCursor = startM !== null && startM < cursor;
+
+            if (!isOverdue && !overlapsCursor && startM !== null) {
+                rescheduled.push(item);
+                cursor = Math.max(cursor, (endM ?? (startM + (Number(item.duration) || 15))) + 10);
+                return;
+            }
+
+            const win = findFreeWindow(cursor, item.duration || 15, blockedIntervals, dayEndMin);
+            if (!win) {
+                item.postponed = true;
+                postponedItems.push(item);
+                movedTomorrowCount += 1;
+                return;
+            }
+            const [s, e] = win;
+            rescheduled.push({
+                ...item,
+                slot: slotForMinute(s),
+                time: `${formatMin(s)} - ${formatMin(e)}`,
+                sortMin: s,
+                autoShifted: true
+            });
+            cursor = e + 10;
+            shiftedCount += 1;
+        });
+
+        state.todaySchedule = [...doneItems, ...postponedItems, ...freshLocks, ...rescheduled].sort((a, b) => {
+            const am = typeof a.sortMin === "number" ? a.sortMin : (parseHHMM(a.time) ?? 9999);
+            const bm = typeof b.sortMin === "number" ? b.sortMin : (parseHHMM(b.time) ?? 9999);
+            return am - bm;
+        });
+
+        saveState(state);
+        renderSchedule();
+
+        if (!silent) {
+            if (shiftedCount > 0 && movedTomorrowCount > 0) {
+                showToast(`已自动顺延 ${shiftedCount} 项到此刻之后，${movedTomorrowCount} 项移至明天 🌿`);
+            } else if (shiftedCount > 0) {
+                showToast(`有 ${shiftedCount} 项过点未完成，已自动顺延到此刻之后的空档 🌿`);
+            } else if (movedTomorrowCount > 0) {
+                showToast(`有 ${movedTomorrowCount} 项今天来不及了，已温柔移至明天 🌙`);
+            }
+        }
+        return true;
+    }
+
     async function callDeepSeek(messages, expectJson) {
         const key = (state.settings.apiKey || "").trim();
         if (!key) {
@@ -1952,6 +2085,7 @@ body {
                                 <span>${escapeHtml(item.time || "灵活安排")}</span>
                                 <span class="tag ${cat.cls}">${cat.icon} ${cat.label}</span>
                                 <span class="tag">${item.duration || 15}分钟</span>
+                                ${item.autoShifted ? `<span class="tag tag-chore">⏳ 已自动顺延</span>` : ""}
                                 ${item.deadline ? `<span class="tag tag-deadline">截止 ${escapeHtml(item.deadline)}</span>` : ""}
                             </div>
                         </div>
@@ -2753,6 +2887,19 @@ body {
 
     bindEvents();
     renderAll();
+    autoRescheduleOverdue(true);
+
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+            autoRescheduleOverdue(false);
+        }
+    });
+    window.addEventListener("focus", () => {
+        autoRescheduleOverdue(false);
+    });
+    setInterval(() => {
+        autoRescheduleOverdue(false);
+    }, 60 * 1000);
 })();
 
     </script>
