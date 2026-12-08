@@ -856,7 +856,7 @@ body {
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v7</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v8</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1147,7 +1147,7 @@ body {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v7 · GitHub 云端自动推送版</div>
+                <div class="version-footer">当前版本：拾光 v8 · GitHub 云端自动推送版</div>
             </section>
         </main>
 
@@ -1178,7 +1178,7 @@ body {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v7";
+    const APP_VERSION = "v8";
 
     const ENERGY_LABELS = {
         high: "精力不错",
@@ -2062,18 +2062,36 @@ body {
         }
     }
 
+    function normalizeBarkBase(raw) {
+        const text = String(raw || "").trim();
+        if (!text) {
+            return "";
+        }
+        // Extract https://host/KEY from curl commands or full example URLs
+        const urlMatch = text.match(/https?:\/\/[^\s'"]+/i);
+        if (urlMatch) {
+            try {
+                const u = new URL(urlMatch[0]);
+                const segs = u.pathname.split("/").filter(Boolean);
+                if (segs.length >= 1) {
+                    return `${u.origin}/${segs[0]}`;
+                }
+                return u.origin;
+            } catch (e) {
+                // fallback below
+            }
+        }
+        const bareKey = text.replace(/^\/+|\/+$/g, "").split("/")[0];
+        return bareKey ? `https://api.day.app/${bareKey}` : "";
+    }
+
     async function sendBarkNotification(title, body) {
-        const rawUrl = (state.settings.barkUrl || "").trim();
-        if (!rawUrl) {
+        const baseUrl = normalizeBarkBase(state.settings.barkUrl);
+        if (!baseUrl) {
             showToast("请先在「设置」里填写 Bark 推送地址");
             return false;
         }
-        let baseUrl = rawUrl;
-        if (!/^https?:\/\//i.test(baseUrl)) {
-            baseUrl = `https://api.day.app/${baseUrl}`;
-        }
-        baseUrl = baseUrl.replace(/\/+$/, "");
-        const target = `${baseUrl}/${encodeURIComponent(title)}/${encodeURIComponent(body)}?group=拾光&icon=${encodeURIComponent("https://day.app/assets/images/avatar.jpg")}`;
+        const target = `${baseUrl}/${encodeURIComponent(title)}/${encodeURIComponent(body)}?group=${encodeURIComponent("拾光")}&url=${encodeURIComponent("https://znadam.github.io/shiguang-app/")}`;
 
         try {
             await fetch(target, { mode: "no-cors" });
@@ -2963,7 +2981,8 @@ body {
         });
 
         $("saveBarkBtn").addEventListener("click", () => {
-            state.settings.barkUrl = $("barkUrlInput").value.trim();
+            state.settings.barkUrl = normalizeBarkBase($("barkUrlInput").value);
+            $("barkUrlInput").value = state.settings.barkUrl;
             state.settings.ghRepo = $("ghRepoInput").value.trim() || "znadam/shiguang-sync";
             state.settings.ghToken = $("ghTokenInput").value.trim();
             saveState(state);
@@ -2976,7 +2995,8 @@ body {
         });
 
         $("testBarkBtn").addEventListener("click", () => {
-            state.settings.barkUrl = $("barkUrlInput").value.trim();
+            state.settings.barkUrl = normalizeBarkBase($("barkUrlInput").value);
+            $("barkUrlInput").value = state.settings.barkUrl;
             state.settings.ghRepo = $("ghRepoInput").value.trim() || "znadam/shiguang-sync";
             state.settings.ghToken = $("ghTokenInput").value.trim();
             saveState(state);
