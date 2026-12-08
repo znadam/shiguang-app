@@ -856,7 +856,7 @@ body {
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v6</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v7</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1097,7 +1097,7 @@ body {
 
                 <div class="card">
                     <div class="card-title-row">
-                        <h2 class="card-title">全自动到点推送（Bark + 云端）</h2>
+                        <h2 class="card-title">全自动到点推送（Bark + GitHub）</h2>
                         <span class="tag" id="cloudStatusBadge">未连接云端</span>
                     </div>
                     <div class="form-group">
@@ -1106,16 +1106,16 @@ body {
                         <div class="form-help">在 App Store 下载免费 App「Bark」，复制里面的推送链接贴在这里。</div>
                     </div>
                     <div class="form-group">
-                        <label class="form-label" for="cloudPushUrlInput">2. 云端定时推送地址（Cloudflare Worker）</label>
-                        <input type="text" id="cloudPushUrlInput" class="input-field" placeholder="https://shiguang-push.你的账号.workers.dev" />
-                        <div class="form-help">填好后，每次排程/打卡/自动顺延都会静默同步到云端，到点自动给手机发弹窗，彻底零操作。</div>
+                        <label class="form-label" for="ghRepoInput">2. GitHub 私有同步仓库（已建好）</label>
+                        <input type="text" id="ghRepoInput" class="input-field" value="znadam/shiguang-sync" />
                     </div>
                     <div class="form-group">
-                        <label class="form-label" for="cloudSyncTokenInput">3. 同步口令</label>
-                        <input type="text" id="cloudSyncTokenInput" class="input-field" value="shiguang2026" />
+                        <label class="form-label" for="ghTokenInput">3. GitHub 同步 Token（仅限上述私有仓库）</label>
+                        <input type="password" id="ghTokenInput" class="input-field" placeholder="github_pat_xxxxxxxx" />
+                        <div class="form-help">仅保存在本机浏览器，每次排程/打卡/自动顺延都会静默同步，云端每 5 分钟自动巡检并推 Bark 弹窗。</div>
                     </div>
                     <div class="inline-row">
-                        <button type="button" class="btn btn-primary btn-sm" id="saveBarkBtn">保存并同步云端</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="saveBarkBtn">保存并同步到 GitHub</button>
                         <button type="button" class="btn btn-accent btn-sm" id="testBarkBtn">发一条测试通知</button>
                     </div>
                 </div>
@@ -1147,7 +1147,7 @@ body {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v6 · 云端全自动推送版</div>
+                <div class="version-footer">当前版本：拾光 v7 · GitHub 云端自动推送版</div>
             </section>
         </main>
 
@@ -1178,7 +1178,7 @@ body {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v6";
+    const APP_VERSION = "v7";
 
     const ENERGY_LABELS = {
         high: "精力不错",
@@ -1232,8 +1232,8 @@ body {
                 apiBase: "https://api.deepseek.com",
                 apiModel: "deepseek-chat",
                 barkUrl: "",
-                cloudPushUrl: "",
-                cloudSyncToken: "shiguang2026"
+                ghRepo: "znadam/shiguang-sync",
+                ghToken: ""
             },
             boundaries: [
                 { id: "b1", time: "09:00-09:30", label: "上班晨会 / 邮件整理", repeat: "weekdays", weekdays: [1, 2, 3, 4, 5] },
@@ -1952,55 +1952,111 @@ body {
         showToast(`已生成 ${items.length} 条日历提醒，请在弹出的日历中点「全部添加」📅`);
     }
 
+    function utf8ToBase64(str) {
+        const bytes = new TextEncoder().encode(str);
+        let binary = "";
+        bytes.forEach((b) => {
+            binary += String.fromCharCode(b);
+        });
+        return btoa(binary);
+    }
+
+    function base64ToUtf8(b64) {
+        const binary = atob(String(b64 || "").replace(/\s+/g, ""));
+        const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+        return new TextDecoder().decode(bytes);
+    }
+
     async function syncScheduleToCloud(silent) {
-        const base = (state.settings.cloudPushUrl || "").trim().replace(/\/+$/, "");
+        const repo = (state.settings.ghRepo || "znadam/shiguang-sync").trim();
+        const token = (state.settings.ghToken || "").trim();
         const barkUrl = (state.settings.barkUrl || "").trim();
-        if (!base || !barkUrl) {
+
+        if (!repo || !token || !barkUrl) {
             if (!silent) {
-                showToast("请先同时填写 Bark 地址和云端推送服务地址");
+                showToast("请先同时填写 Bark 地址和 GitHub 同步 Token");
             }
             return false;
         }
 
-        const token = (state.settings.cloudSyncToken || "shiguang2026").trim();
-        const items = (state.todaySchedule || [])
-            .filter((i) => !i.locked && !i.postponed)
-            .map((i) => {
-                const startMin = typeof i.sortMin === "number" ? i.sortMin : parseHHMM(i.time);
-                return {
-                    id: i.id,
-                    title: i.title,
-                    startMin,
-                    duration: Number(i.duration) || 15,
-                    done: Boolean(i.done)
-                };
-            })
-            .filter((i) => i.startMin !== null && !Number.isNaN(i.startMin));
+        const apiUrl = `https://api.github.com/repos/${repo}/contents/schedule.json`;
+        const headers = {
+            "Accept": "application/vnd.github+json",
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json"
+        };
 
         try {
-            const resp = await fetch(`${base}/sync`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-Sync-Token": token
-                },
-                body: JSON.stringify({
-                    date: state.scheduleDate || getTodayStr(),
-                    barkUrl,
-                    items
-                })
-            });
-            const data = await resp.json().catch(() => ({}));
-            if (!resp.ok || !data.ok) {
-                throw new Error(data.error || `HTTP ${resp.status}`);
+            // 1. Read existing file to get sha & preserve notified flags
+            let sha = null;
+            const prevNotifiedMap = new Map();
+            const getResp = await fetch(apiUrl, { method: "GET", headers });
+            if (getResp.ok) {
+                const fileMeta = await getResp.json();
+                sha = fileMeta.sha || null;
+                if (fileMeta.content) {
+                    const existing = JSON.parse(base64ToUtf8(fileMeta.content));
+                    if (existing && existing.date === (state.scheduleDate || getTodayStr()) && Array.isArray(existing.items)) {
+                        existing.items.forEach((it) => {
+                            if (it.notified) {
+                                prevNotifiedMap.set(`${it.id}_${Number(it.startMin)}`, true);
+                            }
+                        });
+                    }
+                }
+            } else if (getResp.status !== 404) {
+                throw new Error(`读取仓库失败 (${getResp.status})，请检查 Token 权限`);
             }
+
+            // 2. Build updated schedule payload
+            const items = (state.todaySchedule || [])
+                .filter((i) => !i.locked && !i.postponed)
+                .map((i) => {
+                    const startMin = typeof i.sortMin === "number" ? i.sortMin : parseHHMM(i.time);
+                    return {
+                        id: i.id,
+                        title: i.title,
+                        startMin,
+                        duration: Number(i.duration) || 15,
+                        done: Boolean(i.done),
+                        notified: prevNotifiedMap.get(`${i.id}_${Number(startMin)}`) || false
+                    };
+                })
+                .filter((i) => i.startMin !== null && !Number.isNaN(i.startMin));
+
+            const contentObj = {
+                date: state.scheduleDate || getTodayStr(),
+                barkUrl,
+                updatedAt: new Date().toISOString(),
+                items
+            };
+
+            const putBody = {
+                message: `sync: ${contentObj.date} (${items.length} items)`,
+                content: utf8ToBase64(JSON.stringify(contentObj, null, 4)),
+                branch: "main"
+            };
+            if (sha) {
+                putBody.sha = sha;
+            }
+
+            const putResp = await fetch(apiUrl, {
+                method: "PUT",
+                headers,
+                body: JSON.stringify(putBody)
+            });
+            if (!putResp.ok) {
+                const errData = await putResp.json().catch(() => ({}));
+                throw new Error(errData.message || `HTTP ${putResp.status}`);
+            }
+
             if (!silent) {
-                showToast(`☁️ 云端同步成功！已托管 ${data.syncedCount ?? items.length} 条到点推送`);
+                showToast(`☁️ 已同步 ${items.length} 条任务到 GitHub 云端，到点自动推 Bark！`);
             }
             return true;
         } catch (err) {
             if (!silent) {
-                showToast(`云端同步失败：${err.message}`);
+                showToast(`GitHub 同步失败：${err.message}`);
             }
             return false;
         }
@@ -2307,12 +2363,12 @@ body {
         $("apiBaseInput").value = state.settings.apiBase || "https://api.deepseek.com";
         $("apiModelInput").value = state.settings.apiModel || "deepseek-chat";
         $("barkUrlInput").value = state.settings.barkUrl || "";
-        $("cloudPushUrlInput").value = state.settings.cloudPushUrl || "";
-        $("cloudSyncTokenInput").value = state.settings.cloudSyncToken || "shiguang2026";
+        $("ghRepoInput").value = state.settings.ghRepo || "znadam/shiguang-sync";
+        $("ghTokenInput").value = state.settings.ghToken || "";
         const cloudBadge = $("cloudStatusBadge");
         if (cloudBadge) {
-            const enabled = Boolean((state.settings.cloudPushUrl || "").trim() && (state.settings.barkUrl || "").trim());
-            cloudBadge.textContent = enabled ? "☁️ 全自动推送已开启" : "未连接云端";
+            const enabled = Boolean((state.settings.ghToken || "").trim() && (state.settings.barkUrl || "").trim());
+            cloudBadge.textContent = enabled ? "☁️ GitHub 自动推送已开启" : "未连接云端";
             cloudBadge.className = enabled ? "tag tag-today" : "tag";
         }
 
@@ -2908,11 +2964,11 @@ body {
 
         $("saveBarkBtn").addEventListener("click", () => {
             state.settings.barkUrl = $("barkUrlInput").value.trim();
-            state.settings.cloudPushUrl = $("cloudPushUrlInput").value.trim();
-            state.settings.cloudSyncToken = $("cloudSyncTokenInput").value.trim() || "shiguang2026";
+            state.settings.ghRepo = $("ghRepoInput").value.trim() || "znadam/shiguang-sync";
+            state.settings.ghToken = $("ghTokenInput").value.trim();
             saveState(state);
             renderSettings();
-            if (state.settings.cloudPushUrl && state.settings.barkUrl) {
+            if (state.settings.ghToken && state.settings.barkUrl) {
                 syncScheduleToCloud(false);
             } else {
                 showToast("Bark 推送配置已保存");
@@ -2921,8 +2977,8 @@ body {
 
         $("testBarkBtn").addEventListener("click", () => {
             state.settings.barkUrl = $("barkUrlInput").value.trim();
-            state.settings.cloudPushUrl = $("cloudPushUrlInput").value.trim();
-            state.settings.cloudSyncToken = $("cloudSyncTokenInput").value.trim() || "shiguang2026";
+            state.settings.ghRepo = $("ghRepoInput").value.trim() || "znadam/shiguang-sync";
+            state.settings.ghToken = $("ghTokenInput").value.trim();
             saveState(state);
             sendBarkNotification("☀️ 拾光测试提醒", `连接成功（${APP_VERSION}）！以后到点我会准时弹窗提醒你。`);
         });
