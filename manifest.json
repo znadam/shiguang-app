@@ -1,0 +1,18 @@
+{
+    "name": "拾光 · 私人柔性日程",
+    "short_name": "拾光",
+    "description": "接住细碎念头，按精力柔性排程，看见每天的成长积累。",
+    "start_url": "./index.html",
+    "display": "standalone",
+    "background_color": "#FAF8F5",
+    "theme_color": "#FAF8F5",
+    "orientation": "portrait",
+    "icons": [
+        {
+            "src": "./icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+        }
+    ]
+}
