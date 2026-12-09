@@ -1016,13 +1016,149 @@ body {
     line-height: 1.45;
 }
 
+/* Zero-duration Quick Memo UI */
+.slot-header-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.slot-add-memo-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--primary);
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s ease;
+}
+
+.slot-add-memo-btn:hover {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+}
+
+.memo-section {
+    margin-top: 8px;
+    padding: 8px 11px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.62);
+    border: 1px dashed #DFD8CD;
+}
+
+.memo-section-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.memo-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 5px 2px;
+    border-top: 1px solid rgba(232, 226, 217, 0.55);
+}
+
+.memo-row:first-of-type {
+    border-top: none;
+}
+
+.memo-row.done .memo-text {
+    text-decoration: line-through;
+    color: #A09A90;
+}
+
+.memo-check {
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    border-radius: 50%;
+    border: 1.8px solid #C2B9AC;
+    background: #FFFFFF;
+    color: #FFFFFF;
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    transition: all 0.15s ease;
+}
+
+.memo-check:hover {
+    border-color: var(--primary);
+}
+
+.memo-check.checked {
+    background: var(--primary);
+    border-color: var(--primary);
+}
+
+.memo-text {
+    flex: 1;
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.35;
+    word-break: break-word;
+}
+
+.memo-repeat-pill {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-soft);
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.memo-del-btn {
+    border: none;
+    background: transparent;
+    color: #B4AEA4;
+    font-size: 12px;
+    cursor: pointer;
+    padding: 2px 5px;
+    border-radius: 6px;
+}
+
+.memo-del-btn:hover {
+    background: var(--surface-soft);
+    color: var(--danger);
+}
+
+.checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-muted);
+    margin: 2px 0 10px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.checkbox-row input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+
     </style>
 </head>
 <body>
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v14</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v15</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1110,6 +1246,10 @@ body {
                         <button type="button" class="example-chip" data-example="晚上安安睡了后贴一下新买的美甲">+ 贴美甲</button>
                         <button type="button" class="example-chip" data-example="记录一下：想了解一下最近好看的散文书，暂时先不排程">+ 仅记录念头</button>
                     </div>
+                    <label class="checkbox-row">
+                        <input type="checkbox" id="memoModeCheck" />
+                        <span>📎 作为零耗时随手备忘（不占排班时间，直接挂在今日场景下）</span>
+                    </label>
                     <div class="inline-row">
                         <button type="button" class="btn btn-primary" id="smartAddBtn">✨ 智能识别并收纳</button>
                         <button type="button" class="btn btn-soft" id="noteOnlyBtn" style="flex: 0 0 auto;">仅存想法</button>
@@ -1313,7 +1453,7 @@ body {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v14 · 定日触发(开始日期) & 进度拆分版</div>
+                <div class="version-footer">当前版本：拾光 v15 · 三模型完整版（时长/进度/零耗时备忘）</div>
             </section>
         </main>
 
@@ -1446,6 +1586,35 @@ body {
             </div>
         </div>
 
+        <div class="modal-backdrop" id="addMemoModal" role="dialog" aria-modal="true" aria-labelledby="addMemoModalTitle">
+            <div class="modal-sheet">
+                <div class="modal-header">
+                    <h3 class="modal-title" id="addMemoModalTitle">📎 添加随手备忘（不占时间）</h3>
+                    <button type="button" class="icon-btn" id="closeAddMemoBtn" aria-label="关闭">✕</button>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="newMemoTitle">顺手要办的小事</label>
+                    <input type="text" id="newMemoTitle" class="input-field" placeholder="如：问同事一个问题 / 回家找充电头 / 明天带样品" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="newMemoSlot">挂靠场景分组</label>
+                    <select id="newMemoSlot" class="select-field">
+                        <option value="work_gap">☀️ 上班空闲间隙</option>
+                        <option value="noon">🌤️ 午休微恢复</option>
+                        <option value="golden_evening">🌙 安安睡后黄金档（在家）</option>
+                    </select>
+                </div>
+                <label class="checkbox-row">
+                    <input type="checkbox" id="newMemoRepeat" />
+                    <span>每天重复提醒（如每天带工牌，次日自动恢复未勾选）</span>
+                </label>
+                <div class="inline-row" style="margin-top: 12px;">
+                    <button type="button" class="btn btn-soft" id="cancelAddMemoBtn">取消</button>
+                    <button type="button" class="btn btn-primary" id="saveAddMemoBtn">添加备忘</button>
+                </div>
+            </div>
+        </div>
+
         <div class="toast" id="toast"></div>
     </div>
 
@@ -1454,7 +1623,7 @@ body {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v14";
+    const APP_VERSION = "v15";
 
     const SLOT_RULE_LABELS = {
         work_gap: "☀️ 工作时间",
@@ -1614,6 +1783,24 @@ body {
             ],
             scheduleDate: today,
             todaySchedule: [],
+            memos: [
+                {
+                    id: "m_1",
+                    title: "问同事确认下周会议材料",
+                    slot: "work_gap",
+                    repeat: false,
+                    done: false,
+                    createdAt: today
+                },
+                {
+                    id: "m_2",
+                    title: "收拾好明天要带去公司的东西",
+                    slot: "golden_evening",
+                    repeat: false,
+                    done: false,
+                    createdAt: today
+                }
+            ],
             history: [
                 { date: getOffsetDateStr(6), title: "扇贝背单词", category: "focus", pool: "habit", duration: 25 },
                 { date: getOffsetDateStr(5), title: "扇贝背单词", category: "focus", pool: "habit", duration: 25 },
@@ -1645,6 +1832,9 @@ body {
             if (!parsed.boundaries) {
                 parsed.boundaries = createDefaultState().boundaries;
             }
+            if (!Array.isArray(parsed.memos)) {
+                parsed.memos = createDefaultState().memos;
+            }
             // Upgrade legacy tasks with canSplit/progress/startDate defaults
             const today = getTodayStr();
             (parsed.tasks || []).forEach((t) => {
@@ -1669,6 +1859,10 @@ body {
                         t.progress = 0;
                     }
                 });
+                // Daily memo cleanup: remove finished one-off memos, reset repeating memos
+                parsed.memos = (parsed.memos || [])
+                    .filter((m) => m.repeat || !m.done)
+                    .map((m) => (m.repeat ? { ...m, done: false } : m));
                 parsed.scheduleDate = today;
                 parsed.todaySchedule = buildLocalSchedule(parsed);
             }
@@ -2762,16 +2956,38 @@ body {
         let html = "";
         const activeVisible = visible.filter((item) => item.locked || !item.done);
         const doneVisible = visible.filter((item) => !item.locked && item.done);
+        const allMemos = Array.isArray(state.memos) ? state.memos : [];
 
         SLOT_META.forEach((slot) => {
             const list = activeVisible.filter((item) => item.slot === slot.id);
-            if (!list.length) {
+            const slotMemos = allMemos.filter((m) => m.slot === slot.id);
+            const canAttachMemo = slot.id !== "family_lock";
+
+            if (!list.length && !slotMemos.length && slot.id === "family_lock") {
                 return;
             }
-            html += `<div class="slot-group">`;
-            html += `<div class="slot-header"><span>${slot.label}</span><span>${slot.timeHint}</span></div>`;
+            if (!list.length && !slotMemos.length && slot.id === "noon") {
+                return;
+            }
 
-            list.forEach((item) => {
+            html += `<div class="slot-group">`;
+            html += `
+                <div class="slot-header">
+                    <span>${slot.label}</span>
+                    <span class="slot-header-right">
+                        <span>${slot.timeHint}</span>
+                        ${canAttachMemo ? `<button type="button" class="slot-add-memo-btn" data-action="open-add-memo" data-slot="${slot.id}">+ 备忘</button>` : ""}
+                    </span>
+                </div>
+            `;
+
+            // Fixed order inside slot: 1) Locked dividers -> 2) Scheduled duration/progress tasks -> 3) Zero-duration memos
+            const sortedList = [
+                ...list.filter((i) => i.locked),
+                ...list.filter((i) => !i.locked)
+            ];
+
+            sortedList.forEach((item) => {
                 if (item.locked) {
                     html += `
                         <div class="boundary-divider" aria-label="不可打扰时段">
@@ -2827,6 +3043,25 @@ body {
                     </div>
                 `;
             });
+
+            if (canAttachMemo && slotMemos.length) {
+                html += `
+                    <div class="memo-section">
+                        <div class="memo-section-title">
+                            <span>📎 随手备忘（不占时间）</span>
+                            <span>${slotMemos.filter((m) => m.done).length}/${slotMemos.length}</span>
+                        </div>
+                        ${slotMemos.map((m) => `
+                            <div class="memo-row ${m.done ? "done" : ""}">
+                                <button type="button" class="memo-check ${m.done ? "checked" : ""}" data-action="toggle-memo" data-id="${m.id}" aria-label="勾选备忘">${m.done ? "✓" : ""}</button>
+                                <span class="memo-text">${escapeHtml(m.title)}</span>
+                                ${m.repeat ? `<span class="memo-repeat-pill">每日</span>` : ""}
+                                <button type="button" class="memo-del-btn" data-action="delete-memo" data-id="${m.id}" title="删除备忘">✕</button>
+                            </div>
+                        `).join("")}
+                    </div>
+                `;
+            }
 
             html += `</div>`;
         });
@@ -3160,6 +3395,36 @@ body {
             return;
         }
 
+        // Handle explicit or auto-detected zero-duration quick memo (does not consume schedule slots)
+        const memoCheckEl = $("memoModeCheck");
+        const isExplicitMemo = Boolean(memoCheckEl && memoCheckEl.checked);
+        const isAutoMemo = !forceIdea && !extractChineseDateFromText(text) && !/\d+\s*(分钟|小时|min)/i.test(text) &&
+            /问同事|问一下|顺便问|回家找|找一下|带去|明天带|记得带|发消息|查一下快递|查快递|取快递|跟老公说|跟家人说|带工牌|拿一下/.test(text);
+
+        if (!forceIdea && (isExplicitMemo || isAutoMemo)) {
+            const slot = /回家|晚上|明天带|睡觉|睡前|家里|老公|安安/.test(text) ? "golden_evening" : "work_gap";
+            const repeat = /每天|每日/.test(text);
+            if (!Array.isArray(state.memos)) {
+                state.memos = [];
+            }
+            state.memos.push({
+                id: uid("m"),
+                title: text,
+                slot,
+                repeat,
+                done: false,
+                createdAt: getTodayStr()
+            });
+            inputEl.value = "";
+            if (memoCheckEl) {
+                memoCheckEl.checked = false;
+            }
+            saveState(state);
+            renderSchedule();
+            showToast(`📎 已记入「${slot === "golden_evening" ? "晚间" : "上班"}随手备忘」（不占排班时间）`);
+            return;
+        }
+
         const btn = $("smartAddBtn");
         btn.disabled = true;
         btn.textContent = "正在收纳…";
@@ -3436,6 +3701,30 @@ body {
             const { action, id } = target.dataset;
             if (action === "toggle-sched") {
                 toggleScheduleDone(id);
+            } else if (action === "toggle-memo") {
+                const memo = (state.memos || []).find((m) => m.id === id);
+                if (memo) {
+                    memo.done = !memo.done;
+                    if (memo.done) {
+                        state.history.push({
+                            date: getTodayStr(),
+                            title: `随手小事：${memo.title}`,
+                            category: "chore",
+                            pool: "memo",
+                            duration: 2
+                        });
+                        showToast("顺手搞定一件小事 ✨");
+                    }
+                    saveState(state);
+                    renderAll();
+                }
+            } else if (action === "delete-memo") {
+                state.memos = (state.memos || []).filter((m) => m.id !== id);
+                saveState(state);
+                renderSchedule();
+                showToast("已删除这条随手备忘");
+            } else if (action === "open-add-memo") {
+                openAddMemoModal(target.dataset.slot || "work_gap");
             } else if (action === "step-progress") {
                 advanceTaskProgress(id, Number(target.dataset.step) || 20);
             } else if (action === "reset-progress") {
@@ -3457,6 +3746,57 @@ body {
                 if (item) {
                     sendBarkNotification("☀️ 拾光到点提醒", `现在可以放下手机去做：${item.title}（约${item.duration}分钟）`);
                 }
+            }
+        });
+
+        // Add Zero-Duration Memo Modal
+        function openAddMemoModal(defaultSlot) {
+            $("newMemoTitle").value = "";
+            $("newMemoSlot").value = defaultSlot || "work_gap";
+            $("newMemoRepeat").checked = false;
+            $("addMemoModal").classList.add("open");
+            setTimeout(() => $("newMemoTitle").focus(), 100);
+        }
+
+        function closeAddMemoModal() {
+            $("addMemoModal").classList.remove("open");
+        }
+
+        function submitNewMemo() {
+            const title = $("newMemoTitle").value.trim();
+            if (!title) {
+                showToast("写一句要顺手做的事吧");
+                return;
+            }
+            if (!Array.isArray(state.memos)) {
+                state.memos = [];
+            }
+            state.memos.push({
+                id: uid("m"),
+                title,
+                slot: $("newMemoSlot").value || "work_gap",
+                repeat: Boolean($("newMemoRepeat").checked),
+                done: false,
+                createdAt: getTodayStr()
+            });
+            saveState(state);
+            renderSchedule();
+            closeAddMemoModal();
+            showToast("📎 已添加到随手备忘（不占排班时间）");
+        }
+
+        $("closeAddMemoBtn").addEventListener("click", closeAddMemoModal);
+        $("cancelAddMemoBtn").addEventListener("click", closeAddMemoModal);
+        $("saveAddMemoBtn").addEventListener("click", submitNewMemo);
+        $("newMemoTitle").addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                submitNewMemo();
+            }
+        });
+        $("addMemoModal").addEventListener("click", (e) => {
+            if (e.target === $("addMemoModal")) {
+                closeAddMemoModal();
             }
         });
 
