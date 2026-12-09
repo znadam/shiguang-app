@@ -938,13 +938,86 @@ body {
     font-weight: 700;
 }
 
+/* Split Progress Task UI */
+.split-progress-box {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed rgba(232, 226, 217, 0.9);
+}
+
+.split-progress-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 5px;
+    gap: 8px;
+}
+
+.split-progress-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--surface-soft);
+    overflow: hidden;
+}
+
+.split-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #5B8C70, #D9824C);
+    transition: width 0.25s ease;
+}
+
+.split-quick-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 7px;
+    flex-wrap: wrap;
+}
+
+.split-step-btn {
+    border: 1px solid rgba(74, 122, 94, 0.28);
+    background: var(--primary-soft);
+    color: var(--primary);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s ease;
+}
+
+.split-step-btn:hover {
+    background: var(--primary);
+    color: #FFFFFF;
+}
+
+.tag-continue {
+    background: #FFF1E6;
+    color: #C25E1A;
+}
+
+.carry-over-tip {
+    margin-top: 6px;
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: #9A4E20;
+    font-size: 11.5px;
+    line-height: 1.45;
+}
+
     </style>
 </head>
 <body>
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v12</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v13</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1235,7 +1308,7 @@ body {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v12 · 时间轴隔断优化版</div>
+                <div class="version-footer">当前版本：拾光 v13 · 进度型可拆分任务 & 半完成保护版</div>
             </section>
         </main>
 
@@ -1306,6 +1379,19 @@ body {
                         <option value="weekend">🛋️ 仅限周末（工作日不排）</option>
                     </select>
                 </div>
+                <div class="inline-row" style="margin-bottom: 12px;">
+                    <div>
+                        <label class="form-label" for="editTaskMode">任务类型</label>
+                        <select id="editTaskMode" class="select-field">
+                            <option value="fixed">固定耗时任务</option>
+                            <option value="split">进度型可拆分（如扇贝/看书）</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="editTaskProgress">当前进度 (%)</label>
+                        <input type="number" id="editTaskProgress" class="input-field" min="0" max="100" step="5" value="0" />
+                    </div>
+                </div>
                 <div class="form-group">
                     <label class="form-label" for="editTaskNote">备注</label>
                     <input type="text" id="editTaskNote" class="input-field" placeholder="可选，补充细节" />
@@ -1359,7 +1445,7 @@ body {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v12";
+    const APP_VERSION = "v13";
 
     const SLOT_RULE_LABELS = {
         work_gap: "☀️ 工作时间",
@@ -1438,8 +1524,10 @@ body {
                     pool: "habit",
                     category: "focus",
                     duration: 25,
+                    canSplit: true,
+                    progress: 0,
                     preferredSlot: "work_gap",
-                    note: "计划明年2月背完六级词汇",
+                    note: "进度型可拆分任务 · 计划明年2月背完六级词汇",
                     createdAt: getOffsetDateStr(10),
                     doneCount: 6,
                     lastDoneDate: getOffsetDateStr(1)
@@ -1496,8 +1584,10 @@ body {
                     pool: "wish",
                     category: "relax",
                     duration: 15,
-                    preferredSlot: "golden_evening",
-                    note: "低门槛启动，读不进去随时换",
+                    canSplit: true,
+                    progress: 0,
+                    preferredSlot: "work_gap",
+                    note: "进度型可拆分 · 低门槛启动，读不进去随时换",
                     createdAt: getOffsetDateStr(16),
                     doneCount: 0
                 },
@@ -1546,8 +1636,24 @@ body {
             if (!parsed.boundaries) {
                 parsed.boundaries = createDefaultState().boundaries;
             }
-            if (!parsed.todaySchedule || parsed.scheduleDate !== getTodayStr()) {
-                parsed.scheduleDate = getTodayStr();
+            // Upgrade legacy tasks with canSplit/progress defaults
+            (parsed.tasks || []).forEach((t) => {
+                if (typeof t.canSplit === "undefined") {
+                    t.canSplit = /扇贝|背单词|看书|翻.*页|阅读|攻略|调研|资料/.test(t.title || "");
+                }
+                if (typeof t.progress !== "number") {
+                    t.progress = 0;
+                }
+            });
+            const today = getTodayStr();
+            if (!parsed.todaySchedule || parsed.scheduleDate !== today) {
+                // Daily reset rule: ONLY reset progress to 0 if previous day reached 100%
+                (parsed.tasks || []).forEach((t) => {
+                    if (t.pool === "habit" && t.canSplit && t.progress >= 100) {
+                        t.progress = 0;
+                    }
+                });
+                parsed.scheduleDate = today;
                 parsed.todaySchedule = buildLocalSchedule(parsed);
             }
             return parsed;
@@ -1743,6 +1849,18 @@ body {
         return ranges;
     }
 
+    function getEffectiveDuration(obj) {
+        const base = Math.max(5, Number(obj.duration) || 15);
+        if (!obj.canSplit) {
+            return base;
+        }
+        const prog = Math.max(0, Math.min(100, Number(obj.progress) || 0));
+        if (prog >= 100) {
+            return 0;
+        }
+        return Math.max(5, Math.round((base * (100 - prog)) / 100));
+    }
+
     function buildLocalSchedule(st, customStartMin) {
         const items = [];
         const energy = st.energy || "medium";
@@ -1803,21 +1921,52 @@ body {
             : wishes;
         const chosenWishes = (preferredWishes.length ? preferredWishes : wishes).slice(0, energy === "low" ? 1 : 2);
 
-        const queue = [];
+        let queue = [];
         if (nowMin >= 20 * 60 && energy === "low") {
             queue.push(...chosenWishes, ...habits.filter((h) => h.category !== "focus"));
         } else {
             queue.push(...habits, ...deadlines, ...chosenWishes);
         }
 
-        // 3. Allocate real non-overlapping time slots strictly respecting preferredSlot
+        // Rule 2: Progress tasks with progress >= 30% float to highest priority ("今日续做")
+        const continuePriority = queue.filter((t) => t.canSplit && (Number(t.progress) || 0) >= 30 && (Number(t.progress) || 0) < 100);
+        const normalQueue = queue.filter((t) => !continuePriority.includes(t));
+        queue = [...continuePriority, ...normalQueue];
+
+        // 3. Allocate real non-overlapping time slots strictly respecting preferredSlot & remaining duration
         queue.forEach((t) => {
             const prefSlot = t.preferredSlot || "work_gap";
             const ranges = getPreferredRanges(prefSlot, nowMin, dayEndMin, energy);
-            const win = findFreeWindowInRanges(ranges, t.duration || 15, occupiedIntervals);
+            const effDur = getEffectiveDuration(t);
+            const prog = Math.max(0, Math.min(100, Number(t.progress) || 0));
+            const win = findFreeWindowInRanges(ranges, effDur, occupiedIntervals);
+
             if (!win) {
+                // Rule 3: Half-done protection lock — never drop/postpone a started split task!
+                if (t.canSplit && prog > 0 && prog < 100) {
+                    items.push({
+                        id: uid("sched"),
+                        taskId: t.id,
+                        slot: prefSlot === "weekend" ? "golden_evening" : prefSlot,
+                        time: "今日进度保留",
+                        sortMin: 23 * 60 + 50,
+                        title: t.title,
+                        category: t.category,
+                        duration: t.duration || 15,
+                        canSplit: true,
+                        progress: prog,
+                        estimateRemaining: effDur,
+                        carryOverProtected: true,
+                        pool: t.pool,
+                        deadline: t.deadline || "",
+                        locked: false,
+                        done: false,
+                        postponed: false
+                    });
+                }
                 return;
             }
+
             const [s, e] = win;
             occupiedIntervals.push([s, e + 10]);
             occupiedIntervals.sort((a, b) => a[0] - b[0]);
@@ -1831,6 +1980,10 @@ body {
                 title: t.title,
                 category: t.category,
                 duration: t.duration || 15,
+                canSplit: Boolean(t.canSplit),
+                progress: prog,
+                estimateRemaining: effDur,
+                carryOverProtected: false,
                 pool: t.pool,
                 deadline: t.deadline || "",
                 locked: false,
@@ -1941,8 +2094,20 @@ body {
                 return;
             }
 
-            const win = findFreeWindow(cursor, item.duration || 15, blockedIntervals, dayEndMin);
+            const effDur = getEffectiveDuration(item);
+            const win = findFreeWindow(cursor, effDur, blockedIntervals, dayEndMin);
             if (!win) {
+                // Half-done protection lock: keep started split tasks visible with preserved progress
+                if (item.canSplit && (Number(item.progress) || 0) > 0) {
+                    rescheduled.push({
+                        ...item,
+                        time: "今日进度保留",
+                        sortMin: 23 * 60 + 50,
+                        estimateRemaining: effDur,
+                        carryOverProtected: true
+                    });
+                    return;
+                }
                 item.postponed = true;
                 postponedItems.push(item);
                 movedTomorrowCount += 1;
@@ -1954,6 +2119,8 @@ body {
                 slot: slotForMinute(s),
                 time: `${formatMin(s)} - ${formatMin(e)}`,
                 sortMin: s,
+                estimateRemaining: effDur,
+                carryOverProtected: false,
                 autoShifted: true
             });
             cursor = e + 10;
@@ -2090,14 +2257,18 @@ body {
             preferredSlot = "noon";
         }
 
+        const canSplit = /扇贝|背单词|看书|阅读|攻略|调研|资料|PPT|复习|课程/.test(text);
+
         return [{
             title: text,
             pool,
             category,
             duration,
+            canSplit,
+            progress: 0,
             preferredSlot,
             deadline: isDeadline ? (extractedDeadline || getOffsetDateStr(-3)) : "",
-            note: extractedDeadline ? `已自动识别截止日期 ${extractedDeadline}` : "本地智能识别归类"
+            note: extractedDeadline ? `已自动识别截止日期 ${extractedDeadline}` : (canSplit ? "已识别为进度型可拆分任务" : "本地智能识别归类")
         }];
     }
 
@@ -2578,6 +2749,11 @@ body {
                 }
 
                 const cat = CATEGORY_META[item.category] || CATEGORY_META.relax;
+                const isSplit = Boolean(item.canSplit);
+                const prog = Math.max(0, Math.min(100, Number(item.progress) || 0));
+                const remMin = getEffectiveDuration(item);
+                const isContinue = isSplit && prog >= 30 && prog < 100;
+
                 html += `
                     <div class="task-item">
                         <button type="button" class="check-circle" data-action="toggle-sched" data-id="${item.id}" aria-label="完成打卡"></button>
@@ -2586,10 +2762,27 @@ body {
                             <div class="task-sub">
                                 <span>${escapeHtml(item.time || "灵活安排")}</span>
                                 <span class="tag ${cat.cls}">${cat.icon} ${cat.label}</span>
-                                <span class="tag">${item.duration || 15}分钟</span>
+                                ${isSplit
+                                    ? `<span class="tag">进度 ${prog}% · 预估剩 ${remMin}分钟</span>`
+                                    : `<span class="tag">${item.duration || 15}分钟</span>`
+                                }
+                                ${isContinue ? `<span class="tag tag-continue">🔥 续做优先</span>` : ""}
                                 ${item.autoShifted ? `<span class="tag tag-chore">⏳ 已自动顺延</span>` : ""}
                                 ${item.deadline ? `<span class="tag tag-deadline">截止 ${escapeHtml(item.deadline)}</span>` : ""}
                             </div>
+                            ${isSplit ? `
+                                <div class="split-progress-box">
+                                    <div class="split-progress-track">
+                                        <div class="split-progress-fill" style="width: ${prog}%;"></div>
+                                    </div>
+                                    <div class="split-quick-row">
+                                        <button type="button" class="split-step-btn" data-action="step-progress" data-id="${item.id}" data-step="20">+20%</button>
+                                        <button type="button" class="split-step-btn" data-action="step-progress" data-id="${item.id}" data-step="50">+50%</button>
+                                        ${prog > 0 ? `<button type="button" class="split-step-btn" style="background: var(--surface-soft); color: var(--text-muted); border-color: var(--border);" data-action="reset-progress" data-id="${item.id}">归零</button>` : ""}
+                                    </div>
+                                    ${item.carryOverProtected ? `<div class="carry-over-tip">🛡️ 已完成 ${prog}%，今日空余不足，进度已保留，明日优先接续（不清零）。</div>` : ""}
+                                </div>
+                            ` : ""}
                         </div>
                         <div class="task-actions">
                             <button type="button" class="icon-btn" title="调整时间或上下挪动" data-action="edit-sched" data-id="${item.id}">✏️</button>
@@ -2660,7 +2853,10 @@ body {
                         <div class="task-sub">
                             <span class="tag ${cat.cls}">${cat.icon} ${cat.label}</span>
                             <span class="tag">${SLOT_RULE_LABELS[t.preferredSlot] || "☀️ 工作时间"}</span>
-                            <span class="tag">${t.duration || 15}分钟</span>
+                            ${t.canSplit
+                                ? `<span class="tag tag-continue">进度型 ${Number(t.progress) || 0}% · 剩${getEffectiveDuration(t)}分</span>`
+                                : `<span class="tag">${t.duration || 15}分钟</span>`
+                            }
                             ${t.deadline ? `<span class="tag tag-deadline">截止 ${escapeHtml(t.deadline)}</span>` : ""}
                             ${t.pool === "habit" ? `<span class="tag">已打卡 ${t.doneCount || 0} 次</span>` : ""}
                             ${t.pool === "wish" && ageDays >= 14 ? `<span class="tag tag-deadline">已搁置 ${ageDays} 天</span>` : ""}
@@ -2795,6 +2991,10 @@ body {
         const today = getTodayStr();
 
         if (item.done) {
+            if (item.canSplit) {
+                item.progress = 100;
+                item.estimateRemaining = 0;
+            }
             state.history.push({
                 date: today,
                 title: item.title,
@@ -2805,6 +3005,9 @@ body {
             if (item.taskId) {
                 const task = state.tasks.find((t) => t.id === item.taskId);
                 if (task) {
+                    if (task.canSplit) {
+                        task.progress = 100;
+                    }
                     task.doneCount = (task.doneCount || 0) + 1;
                     task.lastDoneDate = today;
                     if (task.title.includes("扇贝") || task.title.includes("单词")) {
@@ -2817,6 +3020,16 @@ body {
             }
             showToast("太棒了！又攒下了一点今天的微光 ✨");
         } else {
+            if (item.canSplit && (Number(item.progress) || 0) >= 100) {
+                item.progress = 80;
+                item.estimateRemaining = getEffectiveDuration(item);
+                if (item.taskId) {
+                    const task = state.tasks.find((t) => t.id === item.taskId);
+                    if (task) {
+                        task.progress = 80;
+                    }
+                }
+            }
             const idx = [...state.history].reverse().findIndex((h) => h.date === today && h.title === item.title);
             if (idx !== -1) {
                 state.history.splice(state.history.length - 1 - idx, 1);
@@ -2828,9 +3041,72 @@ body {
         syncScheduleToCloud(true);
     }
 
+    function advanceTaskProgress(schedId, delta) {
+        const item = state.todaySchedule.find((i) => i.id === schedId);
+        if (!item || item.locked || item.done) {
+            return;
+        }
+        const cur = Math.max(0, Math.min(100, Number(item.progress) || 0));
+        const next = Math.max(0, Math.min(100, cur + delta));
+        item.progress = next;
+        item.estimateRemaining = getEffectiveDuration(item);
+
+        if (item.taskId) {
+            const task = state.tasks.find((t) => t.id === item.taskId);
+            if (task) {
+                task.progress = next;
+            }
+        }
+
+        if (next >= 100) {
+            toggleScheduleDone(schedId);
+            return;
+        }
+
+        // Update displayed end time if scheduled with real clock time
+        const startM = parseHHMM(item.time);
+        if (startM !== null && !item.carryOverProtected) {
+            item.time = `${formatMin(startM)} - ${formatMin(startM + item.estimateRemaining)}`;
+        }
+
+        saveState(state);
+        renderAll();
+        syncScheduleToCloud(true);
+        showToast(`进度已推进到 ${next}%，预估只剩 ${item.estimateRemaining} 分钟 ✨`);
+    }
+
+    function resetTaskProgress(schedId) {
+        const item = state.todaySchedule.find((i) => i.id === schedId);
+        if (!item || item.locked) {
+            return;
+        }
+        item.progress = 0;
+        item.estimateRemaining = getEffectiveDuration(item);
+        item.carryOverProtected = false;
+        if (item.taskId) {
+            const task = state.tasks.find((t) => t.id === item.taskId);
+            if (task) {
+                task.progress = 0;
+            }
+        }
+        saveState(state);
+        renderAll();
+        syncScheduleToCloud(true);
+        showToast("已将进度归零，可重新开始");
+    }
+
     function postponeScheduleItem(schedId) {
         const item = state.todaySchedule.find((i) => i.id === schedId);
         if (!item || item.locked) {
+            return;
+        }
+        if (item.canSplit && (Number(item.progress) || 0) > 0) {
+            item.carryOverProtected = true;
+            item.time = "今日进度保留";
+            saveState(state);
+            renderSchedule();
+            syncScheduleToCloud(true);
+            showToast(`已完成 ${item.progress}%，进度已保护保留，明日优先接续 🛡️`);
             return;
         }
         item.postponed = true;
@@ -3121,6 +3397,10 @@ body {
             const { action, id } = target.dataset;
             if (action === "toggle-sched") {
                 toggleScheduleDone(id);
+            } else if (action === "step-progress") {
+                advanceTaskProgress(id, Number(target.dataset.step) || 20);
+            } else if (action === "reset-progress") {
+                resetTaskProgress(id);
             } else if (action === "edit-sched") {
                 const item = state.todaySchedule.find((i) => i.id === id);
                 if (item && !item.locked) {
@@ -3306,11 +3586,14 @@ body {
                 state.todaySchedule.push({
                     id: uid("sched"),
                     taskId: task.id,
-                    slot: task.preferredSlot || "golden_evening",
+                    slot: task.preferredSlot === "weekend" ? "work_gap" : (task.preferredSlot || "work_gap"),
                     time: "临时加入",
                     title: task.title,
                     category: task.category,
                     duration: task.duration || 20,
+                    canSplit: Boolean(task.canSplit),
+                    progress: Number(task.progress) || 0,
+                    estimateRemaining: getEffectiveDuration(task),
                     pool: task.pool,
                     deadline: task.deadline || "",
                     locked: false,
@@ -3334,7 +3617,9 @@ body {
             $("editTaskCategory").value = task.category || "relax";
             $("editTaskDuration").value = String(task.duration || 20);
             $("editTaskDeadline").value = task.deadline || "";
-            $("editTaskSlot").value = task.preferredSlot || "golden_evening";
+            $("editTaskSlot").value = task.preferredSlot || "work_gap";
+            $("editTaskMode").value = task.canSplit ? "split" : "fixed";
+            $("editTaskProgress").value = String(Number(task.progress) || 0);
             $("editTaskNote").value = task.note || "";
             $("editTaskModal").classList.add("open");
         }
@@ -3373,6 +3658,8 @@ body {
             task.duration = Math.max(5, Math.min(240, Number($("editTaskDuration").value) || 20));
             task.deadline = $("editTaskDeadline").value.trim();
             task.preferredSlot = $("editTaskSlot").value;
+            task.canSplit = $("editTaskMode").value === "split";
+            task.progress = Math.max(0, Math.min(100, Number($("editTaskProgress").value) || 0));
             task.note = $("editTaskNote").value.trim();
 
             // Sync changes into today's schedule if already scheduled
@@ -3381,6 +3668,9 @@ body {
                     s.title = task.title;
                     s.category = task.category;
                     s.duration = task.duration;
+                    s.canSplit = task.canSplit;
+                    s.progress = task.progress;
+                    s.estimateRemaining = getEffectiveDuration(task);
                     s.pool = task.pool;
                     s.deadline = task.deadline;
                 }
