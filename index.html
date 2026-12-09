@@ -386,6 +386,41 @@ body {
     border-color: #DCD6CC;
 }
 
+.boundary-divider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    margin: 6px 0 8px;
+    border-radius: 8px;
+    background: rgba(232, 226, 217, 0.42);
+    border-left: 3px solid #C8C0B4;
+    color: #8C867C;
+    font-size: 12px;
+    line-height: 1.35;
+    user-select: none;
+}
+
+.boundary-divider-icon {
+    font-size: 12px;
+    opacity: 0.72;
+    flex-shrink: 0;
+}
+
+.boundary-divider-time {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #7D776D;
+    flex-shrink: 0;
+}
+
+.boundary-divider-label {
+    color: #8C867C;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .check-circle {
     width: 24px;
     height: 24px;
@@ -909,7 +944,7 @@ body {
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v11</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v12</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1200,7 +1235,7 @@ body {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v11 · 工作时间优先 & 自由调时间版</div>
+                <div class="version-footer">当前版本：拾光 v12 · 时间轴隔断优化版</div>
             </section>
         </main>
 
@@ -1324,7 +1359,7 @@ body {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v11";
+    const APP_VERSION = "v12";
 
     const SLOT_RULE_LABELS = {
         work_gap: "☀️ 工作时间",
@@ -2533,12 +2568,10 @@ body {
             list.forEach((item) => {
                 if (item.locked) {
                     html += `
-                        <div class="task-item locked">
-                            <span style="font-size: 16px; margin-top: 1px;">🔒</span>
-                            <div class="task-body">
-                                <div class="task-name">${escapeHtml(item.title)}</div>
-                                <div class="task-sub"><span>${escapeHtml(item.time)}</span><span class="tag">不可打扰</span></div>
-                            </div>
+                        <div class="boundary-divider" aria-label="不可打扰时段">
+                            <span class="boundary-divider-icon">🔒</span>
+                            <span class="boundary-divider-time">${escapeHtml(item.time)}</span>
+                            <span class="boundary-divider-label">· ${escapeHtml(item.title)}</span>
                         </div>
                     `;
                     return;
