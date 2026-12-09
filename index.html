@@ -850,13 +850,66 @@ body {
     margin-bottom: 10px;
 }
 
+/* Modal Sheet */
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(43, 42, 40, 0.45);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 60;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+}
+
+.modal-backdrop.open {
+    display: flex;
+}
+
+.modal-sheet {
+    width: 100%;
+    max-width: 480px;
+    background: var(--surface);
+    border-radius: 22px 22px 0 0;
+    padding: 18px 18px calc(22px + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.14);
+    max-height: 88vh;
+    overflow-y: auto;
+    animation: slideUp 0.22s ease;
+}
+
+@keyframes slideUp {
+    from {
+        transform: translateY(24px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.modal-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+}
+
     </style>
 </head>
 <body>
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v8</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v9</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1147,7 +1200,7 @@ body {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v8 · GitHub 云端自动推送版</div>
+                <div class="version-footer">当前版本：拾光 v9 · 精准日期识别 & 任务可编辑版</div>
             </section>
         </main>
 
@@ -1170,6 +1223,64 @@ body {
             </button>
         </nav>
 
+        <div class="modal-backdrop" id="editTaskModal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+            <div class="modal-sheet">
+                <div class="modal-header">
+                    <h3 class="modal-title" id="editModalTitle">编辑任务</h3>
+                    <button type="button" class="icon-btn" id="closeEditModalBtn" aria-label="关闭">✕</button>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="editTaskTitle">任务名称</label>
+                    <input type="text" id="editTaskTitle" class="input-field" />
+                </div>
+                <div class="inline-row" style="margin-bottom: 12px;">
+                    <div>
+                        <label class="form-label" for="editTaskPool">所属分类</label>
+                        <select id="editTaskPool" class="select-field">
+                            <option value="habit">每日习惯</option>
+                            <option value="deadline">截止任务</option>
+                            <option value="wish">愿望池</option>
+                            <option value="idea">仅记录</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="editTaskCategory">精力类型</label>
+                        <select id="editTaskCategory" class="select-field">
+                            <option value="relax">🌿 轻松</option>
+                            <option value="focus">⚡ 脑力</option>
+                            <option value="chore">🧹 家务/日常</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="inline-row" style="margin-bottom: 12px;">
+                    <div>
+                        <label class="form-label" for="editTaskDuration">预计耗时（分钟）</label>
+                        <input type="number" id="editTaskDuration" class="input-field" min="5" max="240" step="5" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="editTaskDeadline">截止日期（可选）</label>
+                        <input type="date" id="editTaskDeadline" class="input-field" />
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="editTaskSlot">偏好时段</label>
+                    <select id="editTaskSlot" class="select-field">
+                        <option value="work_gap">☀️ 上班空闲间隙</option>
+                        <option value="noon">🌤️ 午休微恢复</option>
+                        <option value="golden_evening">🌙 安安睡后黄金档</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="editTaskNote">备注</label>
+                    <input type="text" id="editTaskNote" class="input-field" placeholder="可选，补充细节" />
+                </div>
+                <div class="inline-row" style="margin-top: 14px;">
+                    <button type="button" class="btn btn-soft" id="cancelEditTaskBtn">取消</button>
+                    <button type="button" class="btn btn-primary" id="saveEditTaskBtn">保存修改</button>
+                </div>
+            </div>
+        </div>
+
         <div class="toast" id="toast"></div>
     </div>
 
@@ -1178,7 +1289,7 @@ body {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v8";
+    const APP_VERSION = "v9";
 
     const ENERGY_LABELS = {
         high: "精力不错",
@@ -1822,7 +1933,8 @@ body {
         }
 
         const isHabit = /每天|每日|坚持|习惯|背单词|踮脚|呼吸|拉伸/.test(text);
-        const isDeadline = /前|截止|deadline|PPT|汇报|报告|提交|周[一二三四五六日天]|明天|后天/i.test(text);
+        const extractedDeadline = extractChineseDateFromText(text);
+        const isDeadline = Boolean(extractedDeadline) || /前|截止|deadline|PPT|汇报|报告|提交|周[一二三四五六日天]|明天|后天/i.test(text);
         const isChore = /洗头|打扫|家务|整理|收纳|买|快递|洗衣服|护肤/.test(text);
         const isFocus = /PPT|报告|背单词|学习|文档|工作|复盘|方案/i.test(text);
 
@@ -1845,9 +1957,99 @@ body {
             category,
             duration,
             preferredSlot,
-            deadline: isDeadline ? getOffsetDateStr(-3) : "",
-            note: "本地智能识别归类"
+            deadline: isDeadline ? (extractedDeadline || getOffsetDateStr(-3)) : "",
+            note: extractedDeadline ? `已自动识别截止日期 ${extractedDeadline}` : "本地智能识别归类"
         }];
+    }
+
+    function formatDateObj(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+    }
+
+    function extractChineseDateFromText(text) {
+        const now = new Date();
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+        // 1. Explicit YYYY-MM-DD / YYYY.MM.DD / YYYY/MM/DD / YYYY年M月D日
+        let m = text.match(/(20\d{2})\s*[-./年]\s*(\d{1,2})\s*[-./月]\s*(\d{1,2})\s*[日号]?/);
+        if (m) {
+            const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+            if (!Number.isNaN(dt.getTime())) {
+                return formatDateObj(dt);
+            }
+        }
+
+        // 2. M月D号 / M月D日 (e.g. 12月15号)
+        m = text.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*[号日]/);
+        if (m) {
+            const mon = Number(m[1]);
+            const day = Number(m[2]);
+            if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+                let year = now.getFullYear();
+                let dt = new Date(year, mon - 1, day);
+                if (dt < todayStart) {
+                    dt = new Date(year + 1, mon - 1, day);
+                }
+                return formatDateObj(dt);
+            }
+        }
+
+        // 3. M.D or M/D (avoid matching decimals like 1.5小时)
+        m = text.match(/(?:^|[^\d])(\d{1,2})[./](\d{1,2})(?=$|[^\d小时])/);
+        if (m) {
+            const mon = Number(m[1]);
+            const day = Number(m[2]);
+            if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+                let dt = new Date(now.getFullYear(), mon - 1, day);
+                if (dt < todayStart) {
+                    dt = new Date(now.getFullYear() + 1, mon - 1, day);
+                }
+                return formatDateObj(dt);
+            }
+        }
+
+        // 4. Relative days: 今天 / 明天 / 后天 / 大后天 / N天后 / N周后
+        if (/大后天/.test(text)) {
+            return getOffsetDateStr(-3);
+        }
+        if (/后天/.test(text)) {
+            return getOffsetDateStr(-2);
+        }
+        if (/明天/.test(text)) {
+            return getOffsetDateStr(-1);
+        }
+        if (/今天/.test(text)) {
+            return getTodayStr();
+        }
+        m = text.match(/(\d+)\s*天后/);
+        if (m) {
+            return getOffsetDateStr(-Number(m[1]));
+        }
+        m = text.match(/(\d+)\s*周后/);
+        if (m) {
+            return getOffsetDateStr(-Number(m[1]) * 7);
+        }
+
+        // 5. Weekdays: 本周五 / 这周三 / 下周二 / 周五
+        m = text.match(/(下周|本周|这周|周|星期)([一二三四五六日天])/);
+        if (m) {
+            const prefix = m[1];
+            const map = { "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "日": 7, "天": 7 };
+            const targetDow = map[m[2]];
+            const curDow = now.getDay() === 0 ? 7 : now.getDay();
+            let diff = targetDow - curDow;
+            if (prefix === "下周") {
+                diff += 7;
+            } else if (diff < 0) {
+                diff += 7;
+            }
+            return getOffsetDateStr(-diff);
+        }
+
+        return "";
     }
 
     function escapeIcsText(str) {
@@ -2306,6 +2508,7 @@ body {
                         ${t.note ? `<div class="form-help" style="margin-top: 6px;">${escapeHtml(t.note)}</div>` : ""}
                     </div>
                     <div class="task-actions">
+                        <button type="button" class="icon-btn" title="编辑任务" data-action="edit-task" data-id="${t.id}">✏️</button>
                         ${t.pool === "idea"
                             ? `<button type="button" class="icon-btn" title="转入愿望池参与排程" data-action="promote-idea" data-id="${t.id}">↗️</button>`
                             : `<button type="button" class="icon-btn" title="塞进今天日程" data-action="add-to-today" data-id="${t.id}">➕</button>`
@@ -2804,7 +3007,9 @@ body {
             if (!task) {
                 return;
             }
-            if (action === "delete-task") {
+            if (action === "edit-task") {
+                openEditTaskModal(task);
+            } else if (action === "delete-task") {
                 state.tasks = state.tasks.filter((t) => t.id !== id);
                 saveState(state);
                 renderPool();
@@ -2831,8 +3036,79 @@ body {
                 });
                 saveState(state);
                 renderSchedule();
+                syncScheduleToCloud(true);
                 showToast("已加入今日时间表 ✨");
             }
+        });
+
+        // Edit Task Modal
+        let editingTaskId = null;
+
+        function openEditTaskModal(task) {
+            editingTaskId = task.id;
+            $("editTaskTitle").value = task.title || "";
+            $("editTaskPool").value = task.pool || "wish";
+            $("editTaskCategory").value = task.category || "relax";
+            $("editTaskDuration").value = String(task.duration || 20);
+            $("editTaskDeadline").value = task.deadline || "";
+            $("editTaskSlot").value = task.preferredSlot || "golden_evening";
+            $("editTaskNote").value = task.note || "";
+            $("editTaskModal").classList.add("open");
+        }
+
+        function closeEditTaskModal() {
+            editingTaskId = null;
+            $("editTaskModal").classList.remove("open");
+        }
+
+        $("closeEditModalBtn").addEventListener("click", closeEditTaskModal);
+        $("cancelEditTaskBtn").addEventListener("click", closeEditTaskModal);
+        $("editTaskModal").addEventListener("click", (e) => {
+            if (e.target === $("editTaskModal")) {
+                closeEditTaskModal();
+            }
+        });
+
+        $("saveEditTaskBtn").addEventListener("click", () => {
+            if (!editingTaskId) {
+                return;
+            }
+            const task = state.tasks.find((t) => t.id === editingTaskId);
+            if (!task) {
+                closeEditTaskModal();
+                return;
+            }
+            const newTitle = $("editTaskTitle").value.trim();
+            if (!newTitle) {
+                showToast("任务名称不能为空");
+                return;
+            }
+
+            task.title = newTitle;
+            task.pool = $("editTaskPool").value;
+            task.category = $("editTaskCategory").value;
+            task.duration = Math.max(5, Math.min(240, Number($("editTaskDuration").value) || 20));
+            task.deadline = $("editTaskDeadline").value.trim();
+            task.preferredSlot = $("editTaskSlot").value;
+            task.note = $("editTaskNote").value.trim();
+
+            // Sync changes into today's schedule if already scheduled
+            (state.todaySchedule || []).forEach((s) => {
+                if (s.taskId === task.id && !s.locked) {
+                    s.title = task.title;
+                    s.category = task.category;
+                    s.duration = task.duration;
+                    s.pool = task.pool;
+                    s.deadline = task.deadline;
+                }
+            });
+
+            state.activePool = task.pool;
+            saveState(state);
+            renderAll();
+            syncScheduleToCloud(true);
+            closeEditTaskModal();
+            showToast("任务已更新 ✨");
         });
 
         // Growth
