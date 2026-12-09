@@ -909,7 +909,7 @@ body {
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v10</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v11</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1200,7 +1200,7 @@ body {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v10 · 严格分时段排程版</div>
+                <div class="version-footer">当前版本：拾光 v11 · 工作时间优先 & 自由调时间版</div>
             </section>
         </main>
 
@@ -1263,11 +1263,12 @@ body {
                     </div>
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="editTaskSlot">偏好时段</label>
+                    <label class="form-label" for="editTaskSlot">可做时段规则</label>
                     <select id="editTaskSlot" class="select-field">
-                        <option value="work_gap">☀️ 上班空闲间隙</option>
-                        <option value="noon">🌤️ 午休微恢复</option>
-                        <option value="golden_evening">🌙 安安睡后黄金档</option>
+                        <option value="work_gap">☀️ 工作时间优先（默认）</option>
+                        <option value="noon">🌤️ 午休时段</option>
+                        <option value="golden_evening">🌙 仅限晚上（20:00 后）</option>
+                        <option value="weekend">🛋️ 仅限周末（工作日不排）</option>
                     </select>
                 </div>
                 <div class="form-group">
@@ -1281,6 +1282,40 @@ body {
             </div>
         </div>
 
+        <div class="modal-backdrop" id="editSchedModal" role="dialog" aria-modal="true" aria-labelledby="editSchedModalTitle">
+            <div class="modal-sheet">
+                <div class="modal-header">
+                    <h3 class="modal-title" id="editSchedModalTitle">调整今日计划时间</h3>
+                    <button type="button" class="icon-btn" id="closeEditSchedBtn" aria-label="关闭">✕</button>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="editSchedTitle">计划内容</label>
+                    <input type="text" id="editSchedTitle" class="input-field" />
+                </div>
+                <div class="inline-row" style="margin-bottom: 12px;">
+                    <div>
+                        <label class="form-label" for="editSchedStart">开始时间</label>
+                        <input type="time" id="editSchedStart" class="input-field" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="editSchedDuration">耗时（分钟）</label>
+                        <input type="number" id="editSchedDuration" class="input-field" min="5" max="240" step="5" />
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">快速上下挪动（与相邻任务互换时间）</label>
+                    <div class="inline-row">
+                        <button type="button" class="btn btn-soft btn-sm" id="moveSchedUpBtn">⬆️ 提前一位</button>
+                        <button type="button" class="btn btn-soft btn-sm" id="moveSchedDownBtn">⬇️ 延后一位</button>
+                    </div>
+                </div>
+                <div class="inline-row" style="margin-top: 14px;">
+                    <button type="button" class="btn btn-soft" id="cancelEditSchedBtn">取消</button>
+                    <button type="button" class="btn btn-primary" id="saveEditSchedBtn">保存时间</button>
+                </div>
+            </div>
+        </div>
+
         <div class="toast" id="toast"></div>
     </div>
 
@@ -1289,7 +1324,14 @@ body {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v10";
+    const APP_VERSION = "v11";
+
+    const SLOT_RULE_LABELS = {
+        work_gap: "☀️ 工作时间",
+        noon: "🌤️ 午休时段",
+        golden_evening: "🌙 仅限晚上",
+        weekend: "🛋️ 仅限周末"
+    };
 
     const ENERGY_LABELS = {
         high: "精力不错",
@@ -1628,9 +1670,21 @@ body {
     }
 
     function getPreferredRanges(slot, nowMin, dayEndMin, energy) {
+        const dow = new Date().getDay();
+        const isWeekend = dow === 0 || dow === 6;
         const eveningStart = Math.max(nowMin, 20 * 60);
+
+        if (slot === "weekend") {
+            if (!isWeekend) {
+                return [];
+            }
+            return [
+                [Math.max(nowMin, 9 * 60), 18 * 60],
+                [eveningStart, dayEndMin]
+            ];
+        }
         if (slot === "golden_evening") {
-            // Evening tasks NEVER spill into daytime work hours
+            // Evening-only tasks NEVER spill into daytime work hours
             return [[eveningStart, dayEndMin]];
         }
         if (slot === "noon") {
@@ -1643,7 +1697,7 @@ body {
             }
             return ranges;
         }
-        // work_gap: morning + afternoon work gaps first
+        // work_gap (default): prioritize daytime working gaps first
         const ranges = [
             [Math.max(nowMin, 9 * 60), 12 * 60],
             [Math.max(nowMin, 13 * 60 + 30), 18 * 60]
@@ -1723,7 +1777,7 @@ body {
 
         // 3. Allocate real non-overlapping time slots strictly respecting preferredSlot
         queue.forEach((t) => {
-            const prefSlot = t.preferredSlot || (t.category === "focus" ? "work_gap" : "golden_evening");
+            const prefSlot = t.preferredSlot || "work_gap";
             const ranges = getPreferredRanges(prefSlot, nowMin, dayEndMin, energy);
             const win = findFreeWindowInRanges(ranges, t.duration || 15, occupiedIntervals);
             if (!win) {
@@ -1992,7 +2046,14 @@ body {
 
         const pool = isHabit ? "habit" : (isDeadline ? "deadline" : "wish");
         const category = isChore ? "chore" : (isFocus ? "focus" : "relax");
-        const preferredSlot = category === "focus" ? "work_gap" : "golden_evening";
+        let preferredSlot = "work_gap";
+        if (/周末|周六|周日|大扫除|逛街|带娃出游/.test(text)) {
+            preferredSlot = "weekend";
+        } else if (/洗头|美甲|洗澡|敷面膜|泡脚|晚上|睡前|晚间|安安睡/.test(text)) {
+            preferredSlot = "golden_evening";
+        } else if (/午休|中午|踮脚|拉伸|呼吸/.test(text)) {
+            preferredSlot = "noon";
+        }
 
         return [{
             title: text,
@@ -2498,7 +2559,7 @@ body {
                             </div>
                         </div>
                         <div class="task-actions">
-                            <button type="button" class="icon-btn" title="导入到 iPhone 日历提醒" data-action="ics-item" data-id="${item.id}">📅</button>
+                            <button type="button" class="icon-btn" title="调整时间或上下挪动" data-action="edit-sched" data-id="${item.id}">✏️</button>
                             <button type="button" class="icon-btn" title="发送到手机 Bark 提醒" data-action="bark-item" data-id="${item.id}">🔔</button>
                             <button type="button" class="icon-btn" title="今天没空，顺延到明天" data-action="postpone-sched" data-id="${item.id}">⏭️</button>
                         </div>
@@ -2565,6 +2626,7 @@ body {
                         <div class="task-name">${escapeHtml(t.title)}</div>
                         <div class="task-sub">
                             <span class="tag ${cat.cls}">${cat.icon} ${cat.label}</span>
+                            <span class="tag">${SLOT_RULE_LABELS[t.preferredSlot] || "☀️ 工作时间"}</span>
                             <span class="tag">${t.duration || 15}分钟</span>
                             ${t.deadline ? `<span class="tag tag-deadline">截止 ${escapeHtml(t.deadline)}</span>` : ""}
                             ${t.pool === "habit" ? `<span class="tag">已打卡 ${t.doneCount || 0} 次</span>` : ""}
@@ -3026,6 +3088,11 @@ body {
             const { action, id } = target.dataset;
             if (action === "toggle-sched") {
                 toggleScheduleDone(id);
+            } else if (action === "edit-sched") {
+                const item = state.todaySchedule.find((i) => i.id === id);
+                if (item && !item.locked) {
+                    openEditSchedModal(item);
+                }
             } else if (action === "postpone-sched") {
                 postponeScheduleItem(id);
             } else if (action === "ics-item") {
@@ -3039,6 +3106,124 @@ body {
                     sendBarkNotification("☀️ 拾光到点提醒", `现在可以放下手机去做：${item.title}（约${item.duration}分钟）`);
                 }
             }
+        });
+
+        // Edit Today's Schedule Item Modal (Edit time + Move Up / Down)
+        let editingSchedId = null;
+
+        function openEditSchedModal(item) {
+            editingSchedId = item.id;
+            $("editSchedTitle").value = item.title || "";
+            const startMin = typeof item.sortMin === "number" ? item.sortMin : (parseHHMM(item.time) ?? getNowStartMin());
+            $("editSchedStart").value = formatMin(startMin);
+            $("editSchedDuration").value = String(item.duration || 20);
+            $("editSchedModal").classList.add("open");
+        }
+
+        function closeEditSchedModal() {
+            editingSchedId = null;
+            $("editSchedModal").classList.remove("open");
+        }
+
+        function moveScheduleItem(schedId, direction) {
+            const activeList = state.todaySchedule
+                .filter((i) => !i.locked && !i.done && !i.postponed)
+                .sort((a, b) => {
+                    const am = typeof a.sortMin === "number" ? a.sortMin : (parseHHMM(a.time) ?? 9999);
+                    const bm = typeof b.sortMin === "number" ? b.sortMin : (parseHHMM(b.time) ?? 9999);
+                    return am - bm;
+                });
+
+            const idx = activeList.findIndex((i) => i.id === schedId);
+            const targetIdx = idx + direction;
+            if (idx === -1 || targetIdx < 0 || targetIdx >= activeList.length) {
+                showToast(direction < 0 ? "已经是今天最前面一项了" : "已经是今天最后一项了");
+                return;
+            }
+
+            const cur = activeList[idx];
+            const other = activeList[targetIdx];
+            const curStart = typeof cur.sortMin === "number" ? cur.sortMin : (parseHHMM(cur.time) ?? getNowStartMin());
+            const otherStart = typeof other.sortMin === "number" ? other.sortMin : (parseHHMM(other.time) ?? getNowStartMin());
+
+            // Swap start times while preserving each item's own duration
+            const newCurStart = otherStart;
+            const newOtherStart = curStart;
+
+            cur.sortMin = newCurStart;
+            cur.slot = slotForMinute(newCurStart);
+            cur.time = `${formatMin(newCurStart)} - ${formatMin(newCurStart + (Number(cur.duration) || 15))}`;
+            cur.autoShifted = false;
+
+            other.sortMin = newOtherStart;
+            other.slot = slotForMinute(newOtherStart);
+            other.time = `${formatMin(newOtherStart)} - ${formatMin(newOtherStart + (Number(other.duration) || 15))}`;
+            other.autoShifted = false;
+
+            state.todaySchedule.sort((a, b) => {
+                const am = typeof a.sortMin === "number" ? a.sortMin : (parseHHMM(a.time) ?? 9999);
+                const bm = typeof b.sortMin === "number" ? b.sortMin : (parseHHMM(b.time) ?? 9999);
+                return am - bm;
+            });
+
+            saveState(state);
+            renderSchedule();
+            syncScheduleToCloud(true);
+            $("editSchedStart").value = formatMin(cur.sortMin);
+            showToast(direction < 0 ? "已提前一位，并与上一项互换时间 ⬆️" : "已延后一位，并与下一项互换时间 ⬇️");
+        }
+
+        $("closeEditSchedBtn").addEventListener("click", closeEditSchedModal);
+        $("cancelEditSchedBtn").addEventListener("click", closeEditSchedModal);
+        $("editSchedModal").addEventListener("click", (e) => {
+            if (e.target === $("editSchedModal")) {
+                closeEditSchedModal();
+            }
+        });
+        $("moveSchedUpBtn").addEventListener("click", () => {
+            if (editingSchedId) {
+                moveScheduleItem(editingSchedId, -1);
+            }
+        });
+        $("moveSchedDownBtn").addEventListener("click", () => {
+            if (editingSchedId) {
+                moveScheduleItem(editingSchedId, 1);
+            }
+        });
+        $("saveEditSchedBtn").addEventListener("click", () => {
+            if (!editingSchedId) {
+                return;
+            }
+            const item = state.todaySchedule.find((i) => i.id === editingSchedId);
+            if (!item) {
+                closeEditSchedModal();
+                return;
+            }
+            const newTitle = $("editSchedTitle").value.trim();
+            const startMin = parseHHMM($("editSchedStart").value);
+            const dur = Math.max(5, Math.min(240, Number($("editSchedDuration").value) || 20));
+            if (!newTitle || startMin === null) {
+                showToast("请填写完整名称和开始时间");
+                return;
+            }
+            item.title = newTitle;
+            item.duration = dur;
+            item.sortMin = startMin;
+            item.slot = slotForMinute(startMin);
+            item.time = `${formatMin(startMin)} - ${formatMin(startMin + dur)}`;
+            item.autoShifted = false;
+
+            state.todaySchedule.sort((a, b) => {
+                const am = typeof a.sortMin === "number" ? a.sortMin : (parseHHMM(a.time) ?? 9999);
+                const bm = typeof b.sortMin === "number" ? b.sortMin : (parseHHMM(b.time) ?? 9999);
+                return am - bm;
+            });
+
+            saveState(state);
+            renderSchedule();
+            syncScheduleToCloud(true);
+            closeEditSchedModal();
+            showToast(`已调整到 ${item.time} ✨`);
         });
 
         // Inbox
