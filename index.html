@@ -909,7 +909,7 @@ body {
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v9</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v10</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1200,7 +1200,7 @@ body {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v9 · 精准日期识别 & 任务可编辑版</div>
+                <div class="version-footer">当前版本：拾光 v10 · 严格分时段排程版</div>
             </section>
         </main>
 
@@ -1289,7 +1289,7 @@ body {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v9";
+    const APP_VERSION = "v10";
 
     const ENERGY_LABELS = {
         high: "精力不错",
@@ -1613,28 +1613,69 @@ body {
         return null;
     }
 
+    function findFreeWindowInRanges(ranges, duration, occupiedIntervals) {
+        const dur = Math.max(5, Number(duration) || 15);
+        for (const [rangeStart, rangeEnd] of ranges) {
+            if (rangeStart + dur > rangeEnd) {
+                continue;
+            }
+            const win = findFreeWindow(rangeStart, dur, occupiedIntervals, rangeEnd);
+            if (win) {
+                return win;
+            }
+        }
+        return null;
+    }
+
+    function getPreferredRanges(slot, nowMin, dayEndMin, energy) {
+        const eveningStart = Math.max(nowMin, 20 * 60);
+        if (slot === "golden_evening") {
+            // Evening tasks NEVER spill into daytime work hours
+            return [[eveningStart, dayEndMin]];
+        }
+        if (slot === "noon") {
+            const ranges = [
+                [Math.max(nowMin, 12 * 60), 14 * 60],
+                [Math.max(nowMin, 14 * 60), 18 * 60]
+            ];
+            if (nowMin >= 18 * 60) {
+                ranges.push([eveningStart, dayEndMin]);
+            }
+            return ranges;
+        }
+        // work_gap: morning + afternoon work gaps first
+        const ranges = [
+            [Math.max(nowMin, 9 * 60), 12 * 60],
+            [Math.max(nowMin, 13 * 60 + 30), 18 * 60]
+        ];
+        if (nowMin >= 18 * 60 && energy !== "low") {
+            ranges.push([eveningStart, dayEndMin]);
+        }
+        return ranges;
+    }
+
     function buildLocalSchedule(st, customStartMin) {
         const items = [];
         const energy = st.energy || "medium";
         const today = getTodayStr();
         const nowMin = typeof customStartMin === "number" ? customStartMin : getNowStartMin();
 
-        // Keep already completed items from today
+        // Keep already completed items from today ONLY
         const preservedDone = (st.scheduleDate === today && Array.isArray(st.todaySchedule))
             ? st.todaySchedule.filter((i) => !i.locked && i.done)
             : [];
         const doneTaskIds = new Set(preservedDone.map((i) => i.taskId).filter(Boolean));
         preservedDone.forEach((i) => items.push(i));
 
-        // 1. Collect active boundaries today & blocked intervals
+        // 1. Collect active boundaries today & occupied intervals
         const activeBoundaries = getActiveBoundariesToday(st);
-        const blockedIntervals = [];
+        const occupiedIntervals = [];
         let dayEndMin = 23 * 60 + 30;
 
         activeBoundaries.forEach((b) => {
             const intervals = parseBoundaryIntervals(b);
             intervals.forEach(([s, e]) => {
-                blockedIntervals.push([s, e]);
+                occupiedIntervals.push([s, e]);
                 if (s >= 21 * 60 + 30 && e === 1440 && s < dayEndMin) {
                     dayEndMin = s;
                 }
@@ -1660,7 +1701,7 @@ body {
             }
         });
 
-        blockedIntervals.sort((a, b) => a[0] - b[0]);
+        occupiedIntervals.sort((a, b) => a[0] - b[0]);
 
         // 2. Build candidate task queue (skip tasks already done today)
         const habits = st.tasks.filter((t) => t.pool === "habit" && !doneTaskIds.has(t.id));
@@ -1674,21 +1715,24 @@ body {
         const chosenWishes = (preferredWishes.length ? preferredWishes : wishes).slice(0, energy === "low" ? 1 : 2);
 
         const queue = [];
-        // If it's already evening (>= 20:00) and low energy, put easy wishes first
         if (nowMin >= 20 * 60 && energy === "low") {
             queue.push(...chosenWishes, ...habits.filter((h) => h.category !== "focus"));
         } else {
             queue.push(...habits, ...deadlines, ...chosenWishes);
         }
 
-        // 3. Allocate real non-overlapping time slots starting from NOW
-        let cursor = nowMin;
+        // 3. Allocate real non-overlapping time slots strictly respecting preferredSlot
         queue.forEach((t) => {
-            const win = findFreeWindow(cursor, t.duration || 15, blockedIntervals, dayEndMin);
+            const prefSlot = t.preferredSlot || (t.category === "focus" ? "work_gap" : "golden_evening");
+            const ranges = getPreferredRanges(prefSlot, nowMin, dayEndMin, energy);
+            const win = findFreeWindowInRanges(ranges, t.duration || 15, occupiedIntervals);
             if (!win) {
                 return;
             }
             const [s, e] = win;
+            occupiedIntervals.push([s, e + 10]);
+            occupiedIntervals.sort((a, b) => a[0] - b[0]);
+
             items.push({
                 id: uid("sched"),
                 taskId: t.id,
@@ -1704,7 +1748,6 @@ body {
                 done: false,
                 postponed: false
             });
-            cursor = e + 10;
         });
 
         items.sort((a, b) => {
@@ -2415,8 +2458,11 @@ body {
         }
 
         let html = "";
+        const activeVisible = visible.filter((item) => item.locked || !item.done);
+        const doneVisible = visible.filter((item) => !item.locked && item.done);
+
         SLOT_META.forEach((slot) => {
-            const list = visible.filter((item) => item.slot === slot.id);
+            const list = activeVisible.filter((item) => item.slot === slot.id);
             if (!list.length) {
                 return;
             }
@@ -2439,10 +2485,8 @@ body {
 
                 const cat = CATEGORY_META[item.category] || CATEGORY_META.relax;
                 html += `
-                    <div class="task-item ${item.done ? "done" : ""}">
-                        <button type="button" class="check-circle ${item.done ? "checked" : ""}" data-action="toggle-sched" data-id="${item.id}" aria-label="完成打卡">
-                            ${item.done ? "✓" : ""}
-                        </button>
+                    <div class="task-item">
+                        <button type="button" class="check-circle" data-action="toggle-sched" data-id="${item.id}" aria-label="完成打卡"></button>
                         <div class="task-body">
                             <div class="task-name">${escapeHtml(item.title)}</div>
                             <div class="task-sub">
@@ -2464,6 +2508,27 @@ body {
 
             html += `</div>`;
         });
+
+        if (doneVisible.length) {
+            html += `<div class="slot-group">`;
+            html += `<div class="slot-header"><span>✅ 今日已完成（${doneVisible.length}项）</span><span>点击绿勾可撤销</span></div>`;
+            doneVisible.forEach((item) => {
+                const cat = CATEGORY_META[item.category] || CATEGORY_META.relax;
+                html += `
+                    <div class="task-item done">
+                        <button type="button" class="check-circle checked" data-action="toggle-sched" data-id="${item.id}" aria-label="撤销完成">✓</button>
+                        <div class="task-body">
+                            <div class="task-name">${escapeHtml(item.title)}</div>
+                            <div class="task-sub">
+                                <span class="tag ${cat.cls}">${cat.icon} ${cat.label}</span>
+                                <span class="tag">${item.duration || 15}分钟</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            html += `</div>`;
+        }
 
         container.innerHTML = html;
     }
