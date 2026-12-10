@@ -730,6 +730,14 @@ body {
 
 .inline-row > * {
     flex: 1;
+    min-width: 0;
+}
+
+input[type="date"].input-field,
+input[type="time"].input-field {
+    min-width: 0;
+    max-width: 100%;
+    -webkit-appearance: none;
 }
 
 .boundary-item {
@@ -1192,7 +1200,7 @@ body {
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v17</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v18</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1487,7 +1495,7 @@ body {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v17 · 全天严格时间轴顺排版</div>
+                <div class="version-footer">当前版本：拾光 v18 · 截止日期+具体时间点版</div>
             </section>
         </main>
 
@@ -1539,18 +1547,24 @@ body {
                         </select>
                     </div>
                 </div>
-                <div class="form-group">
-                    <label class="form-label" for="editTaskDuration">预计耗时（分钟）</label>
-                    <input type="number" id="editTaskDuration" class="input-field" min="5" max="240" step="5" />
-                </div>
                 <div class="inline-row" style="margin-bottom: 12px;">
+                    <div>
+                        <label class="form-label" for="editTaskDuration">预计耗时（分钟）</label>
+                        <input type="number" id="editTaskDuration" class="input-field" min="5" max="240" step="5" />
+                    </div>
                     <div>
                         <label class="form-label" for="editTaskStartDate">最早开始/触发日</label>
                         <input type="date" id="editTaskStartDate" class="input-field" />
                     </div>
+                </div>
+                <div class="inline-row" style="margin-bottom: 12px;">
                     <div>
                         <label class="form-label" for="editTaskDeadline">最晚截止日</label>
                         <input type="date" id="editTaskDeadline" class="input-field" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="editTaskDeadlineTime">截止时间点（可选）</label>
+                        <input type="time" id="editTaskDeadlineTime" class="input-field" />
                     </div>
                 </div>
                 <div class="inline-row" style="margin-bottom: 10px;">
@@ -1668,7 +1682,7 @@ body {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v17";
+    const APP_VERSION = "v18";
 
     const SLOT_RULE_LABELS = {
         work_gap: "☀️ 工作时间",
@@ -2244,7 +2258,11 @@ body {
             let ranges = getPreferredRanges(prefSlot, nowMin, dayEndMin, energy);
             const effDur = getEffectiveDuration(t);
             const prog = Math.max(0, Math.min(100, Number(t.progress) || 0));
-            const hardEndMin = t.hardDeadlineTime ? parseHHMM(t.hardDeadlineTime) : null;
+            const isDeadlineToday = Boolean(t.deadline && t.deadline === today && t.deadlineTime);
+            const effectiveHardTime = isDeadlineToday
+                ? (t.hardDeadlineTime && t.hardDeadlineTime < t.deadlineTime ? t.hardDeadlineTime : t.deadlineTime)
+                : (t.hardDeadlineTime || "");
+            const hardEndMin = effectiveHardTime ? parseHHMM(effectiveHardTime) : null;
 
             // Clamp scheduling window upper bound to hardDeadlineTime so task NEVER ends after hard deadline
             if (hardEndMin !== null) {
@@ -2275,6 +2293,7 @@ body {
                         preferEarly: Boolean(t.preferEarly),
                         pool: t.pool,
                         deadline: t.deadline || "",
+                        deadlineTime: t.deadlineTime || "",
                         locked: false,
                         done: false,
                         postponed: false
@@ -2294,11 +2313,12 @@ body {
                         canSplit: false,
                         progress: 0,
                         estimateRemaining: effDur,
-                        hardDeadlineTime: t.hardDeadlineTime || "",
+                        hardDeadlineTime: effectiveHardTime,
                         preferEarly: Boolean(t.preferEarly),
                         deadlineTight: true,
                         pool: t.pool,
                         deadline: t.deadline || "",
+                        deadlineTime: t.deadlineTime || "",
                         locked: false,
                         done: false,
                         postponed: false
@@ -2324,11 +2344,12 @@ body {
                 progress: prog,
                 estimateRemaining: effDur,
                 carryOverProtected: false,
-                hardDeadlineTime: t.hardDeadlineTime || "",
+                hardDeadlineTime: effectiveHardTime,
                 preferEarly: Boolean(t.preferEarly),
                 deadlineTight: hardEndMin !== null && (hardEndMin - e) <= 15,
                 pool: t.pool,
                 deadline: t.deadline || "",
+                deadlineTime: t.deadlineTime || "",
                 locked: false,
                 done: false,
                 postponed: false
@@ -2628,13 +2649,32 @@ body {
 
         const startDate = isTriggerOnDate ? extractedDate : "";
         const deadline = isTriggerOnDate ? "" : (isDeadline ? (extractedDate || getOffsetDateStr(-3)) : "");
+        let deadlineTime = "";
+        if (deadline) {
+            if (timeExplicit && !/洗澡|洗脸|洗头|睡前/.test(text)) {
+                const hh = Number(timeExplicit[1]);
+                const mm = timeExplicit[2] === "半" ? 30 : (timeExplicit[2] ? Number(timeExplicit[2]) : 0);
+                if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+                    deadlineTime = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+                    if (!/每天|每日/.test(text)) {
+                        hardDeadlineTime = "";
+                    }
+                }
+            } else if (/上午|早上|早间/.test(text)) {
+                deadlineTime = "12:00";
+            } else if (/中午|午间/.test(text)) {
+                deadlineTime = "13:00";
+            } else if (/下班前|下午/.test(text)) {
+                deadlineTime = "18:00";
+            }
+        }
         let note = "本地智能识别归类";
         if (hardDeadlineTime) {
             note = `防拖延前置：尽量早做，最晚 ${hardDeadlineTime} 前结束`;
         } else if (isTriggerOnDate) {
             note = `定日触发：到了 ${startDate} 当天才自动排程，提前不打扰`;
-        } else if (extractedDate) {
-            note = `已自动识别截止日期 ${extractedDate}`;
+        } else if (deadline) {
+            note = `已自动识别截止 ${deadline}${deadlineTime ? " " + deadlineTime : ""}`;
         } else if (canSplit) {
             note = "已识别为进度型可拆分任务";
         }
@@ -2649,6 +2689,7 @@ body {
             preferredSlot,
             startDate,
             deadline,
+            deadlineTime,
             hardDeadlineTime,
             preferEarly,
             note
@@ -3199,7 +3240,7 @@ body {
                                 }
                                 ${isContinue ? `<span class="tag tag-continue">🔥 续做优先</span>` : ""}
                                 ${item.autoShifted ? `<span class="tag tag-chore">⏳ 已自动顺延</span>` : ""}
-                                ${item.deadline ? `<span class="tag tag-deadline">截止 ${escapeHtml(item.deadline)}</span>` : ""}
+                                ${item.deadline ? `<span class="tag tag-deadline">截止 ${escapeHtml(item.deadline)}${item.deadlineTime ? " " + escapeHtml(item.deadlineTime) : ""}</span>` : ""}
                             </div>
                             ${riskTipHtml}
                             ${isSplit ? `
@@ -3310,7 +3351,7 @@ body {
                             }
                             ${t.hardDeadlineTime ? `<span class="tag tag-early">⚡ 最晚 ${escapeHtml(t.hardDeadlineTime)} 结束</span>` : (t.preferEarly ? `<span class="tag tag-early">⚡ 尽量早做</span>` : "")}
                             ${t.startDate ? `<span class="tag tag-defer">⏰ ${escapeHtml(t.startDate)} 生效${t.startDate > today ? "（未到时间）" : ""}</span>` : ""}
-                            ${t.deadline ? `<span class="tag tag-deadline">截止 ${escapeHtml(t.deadline)}</span>` : ""}
+                            ${t.deadline ? `<span class="tag tag-deadline">截止 ${escapeHtml(t.deadline)}${t.deadlineTime ? " " + escapeHtml(t.deadlineTime) : ""}</span>` : ""}
                             ${t.pool === "habit" ? `<span class="tag">已打卡 ${t.doneCount || 0} 次</span>` : ""}
                             ${t.pool === "wish" && ageDays >= 14 ? `<span class="tag tag-deadline">已搁置 ${ageDays} 天</span>` : ""}
                         </div>
@@ -3642,6 +3683,7 @@ body {
                     preferredSlot: ["work_gap", "noon", "golden_evening", "weekend"].includes(nt.preferredSlot) ? nt.preferredSlot : "work_gap",
                     startDate: nt.startDate || "",
                     deadline: nt.deadline || "",
+                    deadlineTime: nt.deadlineTime || "",
                     hardDeadlineTime: nt.hardDeadlineTime || "",
                     preferEarly: Boolean(nt.preferEarly),
                     note: nt.note || "",
@@ -4162,6 +4204,7 @@ body {
                     preferEarly: Boolean(task.preferEarly),
                     pool: task.pool,
                     deadline: task.deadline || "",
+                    deadlineTime: task.deadlineTime || "",
                     locked: false,
                     done: false,
                     postponed: false
@@ -4184,6 +4227,7 @@ body {
             $("editTaskDuration").value = String(task.duration || 20);
             $("editTaskStartDate").value = task.startDate || "";
             $("editTaskDeadline").value = task.deadline || "";
+            $("editTaskDeadlineTime").value = task.deadlineTime || "";
             $("editTaskHardTime").value = task.hardDeadlineTime || "";
             $("editTaskPreferEarly").checked = Boolean(task.preferEarly);
             $("editTaskSlot").value = task.preferredSlot || "work_gap";
@@ -4227,6 +4271,7 @@ body {
             task.duration = Math.max(5, Math.min(240, Number($("editTaskDuration").value) || 20));
             task.startDate = $("editTaskStartDate").value.trim();
             task.deadline = $("editTaskDeadline").value.trim();
+            task.deadlineTime = $("editTaskDeadlineTime").value.trim();
             task.hardDeadlineTime = $("editTaskHardTime").value.trim();
             task.preferEarly = Boolean($("editTaskPreferEarly").checked);
             task.preferredSlot = $("editTaskSlot").value;
@@ -4251,6 +4296,7 @@ body {
                         s.preferEarly = task.preferEarly;
                         s.pool = task.pool;
                         s.deadline = task.deadline;
+                        s.deadlineTime = task.deadlineTime;
                     }
                 });
             }
