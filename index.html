@@ -1194,13 +1194,22 @@ input[type="time"].input-field {
     color: #A63F3F;
 }
 
+.task-item.fixed-point {
+    border-left: 3.5px solid #6E58B5;
+}
+
+.tag-fixed-point {
+    background: #EFEBFB;
+    color: #5B43A8;
+}
+
     </style>
 </head>
 <body>
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v18</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v19</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1495,7 +1504,7 @@ input[type="time"].input-field {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v18 · 截止日期+具体时间点版</div>
+                <div class="version-footer">当前版本：拾光 v19 · 定点抢办 & 截止精确时刻版</div>
             </section>
         </main>
 
@@ -1547,14 +1556,18 @@ input[type="time"].input-field {
                         </select>
                     </div>
                 </div>
+                <div class="form-group">
+                    <label class="form-label" for="editTaskDuration">预计耗时（分钟）</label>
+                    <input type="number" id="editTaskDuration" class="input-field" min="5" max="240" step="5" />
+                </div>
                 <div class="inline-row" style="margin-bottom: 12px;">
-                    <div>
-                        <label class="form-label" for="editTaskDuration">预计耗时（分钟）</label>
-                        <input type="number" id="editTaskDuration" class="input-field" min="5" max="240" step="5" />
-                    </div>
                     <div>
                         <label class="form-label" for="editTaskStartDate">最早开始/触发日</label>
                         <input type="date" id="editTaskStartDate" class="input-field" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="editTaskFixedTime">定点开始时间（到点才做）</label>
+                        <input type="time" id="editTaskFixedTime" class="input-field" />
                     </div>
                 </div>
                 <div class="inline-row" style="margin-bottom: 12px;">
@@ -1682,7 +1695,7 @@ input[type="time"].input-field {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v18";
+    const APP_VERSION = "v19";
 
     const SLOT_RULE_LABELS = {
         work_gap: "☀️ 工作时间",
@@ -2226,14 +2239,56 @@ input[type="time"].input-field {
 
         occupiedIntervals.sort((a, b) => a[0] - b[0]);
 
-        // 2. Build candidate task queue (skip tasks already done today or deferred to a future startDate)
-        const habits = st.tasks.filter((t) => t.pool === "habit" && !doneTaskIds.has(t.id) && !isTaskDeferred(t, today));
-        const dueTodayTriggered = st.tasks.filter((t) => t.pool !== "idea" && !t.completed && !doneTaskIds.has(t.id) && t.startDate === today);
+        // 2. Pin today's fixed-time point events FIRST (e.g. 15:00 ticket grab — never moved earlier/later)
+        const fixedPointTasks = st.tasks.filter((t) =>
+            t.pool !== "idea" &&
+            !t.completed &&
+            !doneTaskIds.has(t.id) &&
+            !isTaskDeferred(t, today) &&
+            Boolean(t.fixedTime) &&
+            (!t.startDate || t.startDate <= today)
+        );
+        const fixedPointIds = new Set(fixedPointTasks.map((t) => t.id));
+
+        fixedPointTasks.forEach((t) => {
+            const fixedStart = parseHHMM(t.fixedTime);
+            if (fixedStart === null) {
+                return;
+            }
+            const dur = Math.max(5, Number(t.duration) || 10);
+            const fixedEnd = Math.min(23 * 60 + 59, fixedStart + dur);
+            occupiedIntervals.push([fixedStart, fixedEnd + 5]);
+            items.push({
+                id: uid("sched"),
+                taskId: t.id,
+                slot: slotForMinute(fixedStart),
+                time: `${formatMin(fixedStart)} - ${formatMin(fixedEnd)}`,
+                sortMin: fixedStart,
+                title: t.title,
+                category: t.category || "relax",
+                duration: dur,
+                canSplit: false,
+                progress: 0,
+                fixedTime: t.fixedTime,
+                pool: t.pool,
+                deadline: t.deadline || "",
+                deadlineTime: t.deadlineTime || "",
+                locked: false,
+                done: false,
+                postponed: false
+            });
+        });
+
+        occupiedIntervals.sort((a, b) => a[0] - b[0]);
+
+        // 2b. Build candidate flexible task queue (skip tasks already done today, deferred, or pinned fixed-point)
+        const habits = st.tasks.filter((t) => t.pool === "habit" && !doneTaskIds.has(t.id) && !fixedPointIds.has(t.id) && !isTaskDeferred(t, today));
+        const dueTodayTriggered = st.tasks.filter((t) => t.pool !== "idea" && !t.completed && !doneTaskIds.has(t.id) && !fixedPointIds.has(t.id) && t.startDate === today);
         const dueTodayIds = new Set(dueTodayTriggered.map((t) => t.id));
         const deadlines = st.tasks
-            .filter((t) => t.pool === "deadline" && !t.completed && !doneTaskIds.has(t.id) && !isTaskDeferred(t, today) && !dueTodayIds.has(t.id))
+            .filter((t) => t.pool === "deadline" && !t.completed && !doneTaskIds.has(t.id) && !fixedPointIds.has(t.id) && !isTaskDeferred(t, today) && !dueTodayIds.has(t.id))
             .slice(0, energy === "low" ? 1 : 2);
-        const wishes = st.tasks.filter((t) => t.pool === "wish" && !t.completed && !doneTaskIds.has(t.id) && !isTaskDeferred(t, today) && !dueTodayIds.has(t.id));
+        const wishes = st.tasks.filter((t) => t.pool === "wish" && !t.completed && !doneTaskIds.has(t.id) && !fixedPointIds.has(t.id) && !isTaskDeferred(t, today) && !dueTodayIds.has(t.id));
         const preferredWishes = energy === "low"
             ? wishes.filter((t) => t.category !== "focus")
             : wishes;
@@ -2385,7 +2440,7 @@ input[type="time"].input-field {
         const currentMin = now.getHours() * 60 + now.getMinutes();
 
         const overdueItems = state.todaySchedule.filter((item) => {
-            if (item.locked || item.done || item.postponed) {
+            if (item.locked || item.done || item.postponed || item.fixedTime) {
                 return false;
             }
             const endM = parseEndMin(item);
@@ -2447,6 +2502,11 @@ input[type="time"].input-field {
         const rescheduled = [];
 
         remainingPending.forEach((item) => {
+            if (item.fixedTime) {
+                // Fixed-time point events stay pinned at their exact clock time; never auto-shift them
+                rescheduled.push(item);
+                return;
+            }
             const startM = parseHHMM(item.time);
             const endM = parseEndMin(item);
             const isOverdue = endM !== null && currentMin > endM;
@@ -2560,6 +2620,65 @@ input[type="time"].input-field {
         return expectJson ? JSON.parse(content) : content;
     }
 
+    function extractChineseClockTime(text) {
+        const str = String(text || "");
+        const cnMap = {
+            "零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+            "六": 6, "七": 7, "八": 8, "九": 9, "十": 10, "十一": 11, "十二": 12
+        };
+
+        let hh = null;
+        let mm = 0;
+        let period = "";
+
+        const mPeriod = str.match(/(凌晨|早上|上午|中午|下午|傍晚|晚上|今晚|明早|明晚)/);
+        if (mPeriod) {
+            period = mPeriod[1];
+        }
+
+        // 1. Numeric HH:MM or H点半 / H点M分 / H点
+        let m = str.match(/(?:^|[^\d])(\d{1,2})\s*[:：]\s*(\d{2})(?=$|[^\d])/);
+        if (m) {
+            hh = Number(m[1]);
+            mm = Number(m[2]);
+        } else {
+            m = str.match(/(?:^|[^\d])(\d{1,2})\s*点\s*(半|\d{1,2}\s*分?)?/);
+            if (m) {
+                hh = Number(m[1]);
+                if (m[2] === "半") {
+                    mm = 30;
+                } else if (m[2]) {
+                    mm = Number(m[2].replace(/分/g, "").trim()) || 0;
+                }
+            } else {
+                // 2. Chinese numeral hour: 三点 / 三点半 / 十点十五 / 十二点
+                m = str.match(/(十一|十二|[一二两三四五六七八九十])\s*点\s*(半|\d{1,2}\s*分?)?/);
+                if (m) {
+                    hh = cnMap[m[1]];
+                    if (m[2] === "半") {
+                        mm = 30;
+                    } else if (m[2]) {
+                        mm = Number(m[2].replace(/分/g, "").trim()) || 0;
+                    }
+                }
+            }
+        }
+
+        if (hh === null || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+            return "";
+        }
+
+        // Convert 12-hour phrasing to 24-hour clock
+        if (/下午|傍晚|晚上|今晚|明晚/.test(period) && hh >= 1 && hh <= 11) {
+            hh += 12;
+        } else if (!period && hh >= 1 && hh <= 6) {
+            // Ambiguous "三点抢票" almost always means 15:00 in daytime life
+            hh += 12;
+        }
+
+        return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    }
+
     function parseInputLocally(rawText, forceIdea) {
         const text = rawText.trim();
         if (forceIdea || /仅记录|先不排|灵感|备忘|记录一下/.test(text)) {
@@ -2648,17 +2767,24 @@ input[type="time"].input-field {
         }
 
         const startDate = isTriggerOnDate ? extractedDate : "";
-        const deadline = isTriggerOnDate ? "" : (isDeadline ? (extractedDate || getOffsetDateStr(-3)) : "");
+        const clockTime = extractChineseClockTime(text);
+        const isFixedPointEvent = Boolean(clockTime) &&
+            /抢票|开抢|放票|抢购|值机|预约|挂号|准时|到点|直播|秒杀|开售/.test(text) &&
+            !/前完成|前交|前提交|最晚|截止/.test(text);
+
+        let fixedTime = "";
+        if (isFixedPointEvent) {
+            fixedTime = clockTime;
+            hardDeadlineTime = "";
+        }
+
+        const deadline = (isTriggerOnDate || isFixedPointEvent) ? "" : (isDeadline ? (extractedDate || getOffsetDateStr(-3)) : "");
         let deadlineTime = "";
         if (deadline) {
-            if (timeExplicit && !/洗澡|洗脸|洗头|睡前/.test(text)) {
-                const hh = Number(timeExplicit[1]);
-                const mm = timeExplicit[2] === "半" ? 30 : (timeExplicit[2] ? Number(timeExplicit[2]) : 0);
-                if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-                    deadlineTime = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
-                    if (!/每天|每日/.test(text)) {
-                        hardDeadlineTime = "";
-                    }
+            if (clockTime && !/洗澡|洗脸|洗头|睡前/.test(text)) {
+                deadlineTime = clockTime;
+                if (!/每天|每日/.test(text)) {
+                    hardDeadlineTime = "";
                 }
             } else if (/上午|早上|早间/.test(text)) {
                 deadlineTime = "12:00";
@@ -2669,7 +2795,9 @@ input[type="time"].input-field {
             }
         }
         let note = "本地智能识别归类";
-        if (hardDeadlineTime) {
+        if (fixedTime) {
+            note = `定点准时：${startDate ? startDate + " " : "今天 "}${fixedTime} 到点立马做，之前不打扰，做完即消失`;
+        } else if (hardDeadlineTime) {
             note = `防拖延前置：尽量早做，最晚 ${hardDeadlineTime} 前结束`;
         } else if (isTriggerOnDate) {
             note = `定日触发：到了 ${startDate} 当天才自动排程，提前不打扰`;
@@ -2681,13 +2809,14 @@ input[type="time"].input-field {
 
         return [{
             title: text,
-            pool,
+            pool: isFixedPointEvent ? "deadline" : pool,
             category,
-            duration,
-            canSplit,
+            duration: isFixedPointEvent ? Math.min(duration, 10) : duration,
+            canSplit: isFixedPointEvent ? false : canSplit,
             progress: 0,
             preferredSlot,
-            startDate,
+            startDate: isFixedPointEvent ? (extractedDate || "") : startDate,
+            fixedTime,
             deadline,
             deadlineTime,
             hardDeadlineTime,
@@ -3094,20 +3223,47 @@ input[type="time"].input-field {
         if (!pending.length) {
             return null;
         }
-        const hour = new Date().getHours();
+        const nowObj = new Date();
+        const curMin = nowObj.getHours() * 60 + nowObj.getMinutes();
+
+        // 1. If a fixed-time point event is within 15 min (or just reached), surface it immediately!
+        const imminentFixed = pending.find((i) => {
+            if (!i.fixedTime) {
+                return false;
+            }
+            const fm = parseHHMM(i.fixedTime);
+            return fm !== null && curMin >= fm - 15 && curMin <= fm + 30;
+        });
+        if (imminentFixed) {
+            return imminentFixed;
+        }
+
+        // 2. Otherwise hide future fixed-time events (>15 min away) from the "do right now" card
+        const actionable = pending.filter((i) => {
+            if (!i.fixedTime) {
+                return true;
+            }
+            const fm = parseHHMM(i.fixedTime);
+            return fm === null || curMin >= fm - 15;
+        });
+        if (!actionable.length) {
+            return pending[0];
+        }
+
+        const hour = nowObj.getHours();
         if (hour >= 19) {
-            const eveningFirst = pending.find((i) => i.slot === "golden_evening");
+            const eveningFirst = actionable.find((i) => i.slot === "golden_evening");
             if (eveningFirst) {
                 return eveningFirst;
             }
         }
         if (state.energy === "low") {
-            const easy = pending.find((i) => i.category !== "focus");
+            const easy = actionable.find((i) => i.category !== "focus");
             if (easy) {
                 return easy;
             }
         }
-        return pending[0];
+        return actionable[0];
     }
 
     function renderFocusCard() {
@@ -3223,12 +3379,13 @@ input[type="time"].input-field {
                 }
 
                 html += `
-                    <div class="task-item ${riskClass}">
+                    <div class="task-item ${riskClass} ${item.fixedTime ? "fixed-point" : ""}">
                         <button type="button" class="check-circle" data-action="toggle-sched" data-id="${item.id}" aria-label="完成打卡"></button>
                         <div class="task-body">
                             <div class="task-name">${escapeHtml(item.title)}</div>
                             <div class="task-sub">
                                 <span>${escapeHtml(item.time || "灵活安排")}</span>
+                                ${item.fixedTime ? `<span class="tag tag-fixed-point">⏰ 定点 ${escapeHtml(item.fixedTime)} 准时</span>` : ""}
                                 <span class="tag ${cat.cls}">${cat.icon} ${cat.label}</span>
                                 ${isSplit
                                     ? `<span class="tag">进度 ${prog}% · 预估剩 ${remMin}分钟</span>`
@@ -3349,6 +3506,7 @@ input[type="time"].input-field {
                                 ? `<span class="tag tag-continue">进度型 ${Number(t.progress) || 0}% · 剩${getEffectiveDuration(t)}分</span>`
                                 : `<span class="tag">${t.duration || 15}分钟</span>`
                             }
+                            ${t.fixedTime ? `<span class="tag tag-fixed-point">⏰ 定点 ${escapeHtml(t.fixedTime)} 准时</span>` : ""}
                             ${t.hardDeadlineTime ? `<span class="tag tag-early">⚡ 最晚 ${escapeHtml(t.hardDeadlineTime)} 结束</span>` : (t.preferEarly ? `<span class="tag tag-early">⚡ 尽量早做</span>` : "")}
                             ${t.startDate ? `<span class="tag tag-defer">⏰ ${escapeHtml(t.startDate)} 生效${t.startDate > today ? "（未到时间）" : ""}</span>` : ""}
                             ${t.deadline ? `<span class="tag tag-deadline">截止 ${escapeHtml(t.deadline)}${t.deadlineTime ? " " + escapeHtml(t.deadlineTime) : ""}</span>` : ""}
@@ -3682,6 +3840,7 @@ input[type="time"].input-field {
                     progress: Number(nt.progress) || 0,
                     preferredSlot: ["work_gap", "noon", "golden_evening", "weekend"].includes(nt.preferredSlot) ? nt.preferredSlot : "work_gap",
                     startDate: nt.startDate || "",
+                    fixedTime: nt.fixedTime || "",
                     deadline: nt.deadline || "",
                     deadlineTime: nt.deadlineTime || "",
                     hardDeadlineTime: nt.hardDeadlineTime || "",
@@ -4200,6 +4359,7 @@ input[type="time"].input-field {
                     canSplit: Boolean(task.canSplit),
                     progress: Number(task.progress) || 0,
                     estimateRemaining: getEffectiveDuration(task),
+                    fixedTime: task.fixedTime || "",
                     hardDeadlineTime: task.hardDeadlineTime || "",
                     preferEarly: Boolean(task.preferEarly),
                     pool: task.pool,
@@ -4226,6 +4386,7 @@ input[type="time"].input-field {
             $("editTaskCategory").value = task.category || "relax";
             $("editTaskDuration").value = String(task.duration || 20);
             $("editTaskStartDate").value = task.startDate || "";
+            $("editTaskFixedTime").value = task.fixedTime || "";
             $("editTaskDeadline").value = task.deadline || "";
             $("editTaskDeadlineTime").value = task.deadlineTime || "";
             $("editTaskHardTime").value = task.hardDeadlineTime || "";
@@ -4270,6 +4431,7 @@ input[type="time"].input-field {
             task.category = $("editTaskCategory").value;
             task.duration = Math.max(5, Math.min(240, Number($("editTaskDuration").value) || 20));
             task.startDate = $("editTaskStartDate").value.trim();
+            task.fixedTime = $("editTaskFixedTime").value.trim();
             task.deadline = $("editTaskDeadline").value.trim();
             task.deadlineTime = $("editTaskDeadlineTime").value.trim();
             task.hardDeadlineTime = $("editTaskHardTime").value.trim();
@@ -4292,6 +4454,15 @@ input[type="time"].input-field {
                         s.canSplit = task.canSplit;
                         s.progress = task.progress;
                         s.estimateRemaining = getEffectiveDuration(task);
+                        s.fixedTime = task.fixedTime;
+                        if (task.fixedTime) {
+                            const fm = parseHHMM(task.fixedTime);
+                            if (fm !== null) {
+                                s.sortMin = fm;
+                                s.slot = slotForMinute(fm);
+                                s.time = `${formatMin(fm)} - ${formatMin(fm + task.duration)}`;
+                            }
+                        }
                         s.hardDeadlineTime = task.hardDeadlineTime;
                         s.preferEarly = task.preferEarly;
                         s.pool = task.pool;
