@@ -1192,7 +1192,7 @@ body {
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v16</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v17</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1487,7 +1487,7 @@ body {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v16 · 防拖延前置 & 最晚结束约束版</div>
+                <div class="version-footer">当前版本：拾光 v17 · 全天严格时间轴顺排版</div>
             </section>
         </main>
 
@@ -1643,8 +1643,9 @@ body {
                 <div class="form-group">
                     <label class="form-label" for="newMemoSlot">挂靠场景分组</label>
                     <select id="newMemoSlot" class="select-field">
-                        <option value="work_gap">☀️ 上班空闲间隙</option>
+                        <option value="morning_work">🌅 上午工作间隙</option>
                         <option value="noon">🌤️ 午休微恢复</option>
+                        <option value="afternoon_work">☀️ 下午工作间隙</option>
                         <option value="golden_evening">🌙 安安睡后黄金档（在家）</option>
                     </select>
                 </div>
@@ -1667,7 +1668,7 @@ body {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v16";
+    const APP_VERSION = "v17";
 
     const SLOT_RULE_LABELS = {
         work_gap: "☀️ 工作时间",
@@ -1689,8 +1690,9 @@ body {
     };
 
     const SLOT_META = [
-        { id: "work_gap", label: "☀️ 上班空闲间隙", timeHint: "09:30 - 11:30 / 14:30 - 16:30" },
+        { id: "morning_work", label: "🌅 上午工作间隙", timeHint: "09:00 - 12:00" },
         { id: "noon", label: "🌤️ 午休微恢复", timeHint: "12:00 - 13:30" },
+        { id: "afternoon_work", label: "☀️ 下午工作间隙", timeHint: "13:30 - 18:00" },
         { id: "family_lock", label: "🧸 晚间家庭与陪安安", timeHint: "18:00 - 20:00" },
         { id: "golden_evening", label: "🌙 安安睡后黄金档（防刷手机）", timeHint: "20:00 - 23:00" }
     ];
@@ -2039,8 +2041,11 @@ body {
     }
 
     function slotForMinute(startMin) {
-        if (startMin >= 12 * 60 && startMin < 14 * 60) {
+        if (startMin >= 12 * 60 && startMin < 13 * 60 + 30) {
             return "noon";
+        }
+        if (startMin >= 13 * 60 + 30 && startMin < 18 * 60) {
+            return "afternoon_work";
         }
         if (startMin >= 18 * 60 && startMin < 20 * 60) {
             return "family_lock";
@@ -2048,7 +2053,28 @@ body {
         if (startMin >= 20 * 60 || startMin < 7 * 60) {
             return "golden_evening";
         }
-        return "work_gap";
+        return "morning_work";
+    }
+
+    function resolveDisplaySlot(item) {
+        const startM = parseHHMM(item.time);
+        if (startM !== null) {
+            return slotForMinute(startM);
+        }
+        if (typeof item.sortMin === "number" && item.sortMin < 1440) {
+            return slotForMinute(item.sortMin);
+        }
+        if (item.slot === "work_gap") {
+            return new Date().getHours() < 12 ? "morning_work" : "afternoon_work";
+        }
+        return item.slot || "morning_work";
+    }
+
+    function resolveMemoDisplaySlot(memo) {
+        if (memo.slot === "work_gap") {
+            return new Date().getHours() < 12 ? "morning_work" : "afternoon_work";
+        }
+        return memo.slot || "morning_work";
     }
 
     function findFreeWindow(startCursor, duration, blockedIntervals, dayEndMin) {
@@ -3087,14 +3113,11 @@ body {
         const allMemos = Array.isArray(state.memos) ? state.memos : [];
 
         SLOT_META.forEach((slot) => {
-            const list = activeVisible.filter((item) => item.slot === slot.id);
-            const slotMemos = allMemos.filter((m) => m.slot === slot.id);
+            const list = activeVisible.filter((item) => resolveDisplaySlot(item) === slot.id);
+            const slotMemos = allMemos.filter((m) => resolveMemoDisplaySlot(m) === slot.id);
             const canAttachMemo = slot.id !== "family_lock";
 
-            if (!list.length && !slotMemos.length && slot.id === "family_lock") {
-                return;
-            }
-            if (!list.length && !slotMemos.length && slot.id === "noon") {
+            if (!list.length && !slotMemos.length) {
                 return;
             }
 
@@ -3109,11 +3132,15 @@ body {
                 </div>
             `;
 
-            // Fixed order inside slot: 1) Locked dividers -> 2) Scheduled duration/progress tasks -> 3) Zero-duration memos
-            const sortedList = [
-                ...list.filter((i) => i.locked),
-                ...list.filter((i) => !i.locked)
-            ];
+            // Strictly chronological order inside each slot (locked dividers & tasks interleaved by start time)
+            const sortedList = [...list].sort((a, b) => {
+                const am = parseHHMM(a.time) ?? (typeof a.sortMin === "number" ? a.sortMin : 9999);
+                const bm = parseHHMM(b.time) ?? (typeof b.sortMin === "number" ? b.sortMin : 9999);
+                if (am !== bm) {
+                    return am - bm;
+                }
+                return (a.locked ? 0 : 1) - (b.locked ? 0 : 1);
+            });
 
             sortedList.forEach((item) => {
                 if (item.locked) {
@@ -3909,7 +3936,8 @@ body {
         // Add Zero-Duration Memo Modal
         function openAddMemoModal(defaultSlot) {
             $("newMemoTitle").value = "";
-            $("newMemoSlot").value = defaultSlot || "work_gap";
+            const fallbackSlot = new Date().getHours() < 12 ? "morning_work" : "afternoon_work";
+            $("newMemoSlot").value = (defaultSlot && defaultSlot !== "work_gap") ? defaultSlot : fallbackSlot;
             $("newMemoRepeat").checked = false;
             $("addMemoModal").classList.add("open");
             setTimeout(() => $("newMemoTitle").focus(), 100);
