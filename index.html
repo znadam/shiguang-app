@@ -1209,7 +1209,7 @@ input[type="time"].input-field {
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v19</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v20</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1504,7 +1504,7 @@ input[type="time"].input-field {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v19 · 定点抢办 & 截止精确时刻版</div>
+                <div class="version-footer">当前版本：拾光 v20 · 跨天自动清零修复版</div>
             </section>
         </main>
 
@@ -1695,7 +1695,7 @@ input[type="time"].input-field {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v19";
+    const APP_VERSION = "v20";
 
     const SLOT_RULE_LABELS = {
         work_gap: "☀️ 工作时间",
@@ -1953,8 +1953,17 @@ input[type="time"].input-field {
                 parsed.memos = (parsed.memos || [])
                     .filter((m) => m.repeat || !m.done)
                     .map((m) => (m.repeat ? { ...m, done: false } : m));
-                parsed.scheduleDate = today;
+                // Build fresh schedule BEFORE updating scheduleDate so yesterday's done items are NEVER carried over
                 parsed.todaySchedule = buildLocalSchedule(parsed);
+                parsed.scheduleDate = today;
+                saveState(parsed);
+            } else {
+                // Purge any legacy/stale done items whose doneDate is not today
+                const beforeLen = parsed.todaySchedule.length;
+                parsed.todaySchedule = parsed.todaySchedule.filter((i) => !i.done || i.doneDate === today);
+                if (parsed.todaySchedule.length !== beforeLen) {
+                    saveState(parsed);
+                }
             }
             return parsed;
         } catch (err) {
@@ -2196,9 +2205,9 @@ input[type="time"].input-field {
         const today = getTodayStr();
         const nowMin = typeof customStartMin === "number" ? customStartMin : getNowStartMin();
 
-        // Keep already completed items from today ONLY
+        // Keep already completed items from today ONLY (must match today's doneDate)
         const preservedDone = (st.scheduleDate === today && Array.isArray(st.todaySchedule))
-            ? st.todaySchedule.filter((i) => !i.locked && i.done)
+            ? st.todaySchedule.filter((i) => !i.locked && i.done && i.doneDate === today)
             : [];
         const doneTaskIds = new Set(preservedDone.map((i) => i.taskId).filter(Boolean));
         preservedDone.forEach((i) => items.push(i));
@@ -3447,7 +3456,15 @@ input[type="time"].input-field {
 
         if (doneVisible.length) {
             html += `<div class="slot-group">`;
-            html += `<div class="slot-header"><span>✅ 今日已完成（${doneVisible.length}项）</span><span>点击绿勾可撤销</span></div>`;
+            html += `
+                <div class="slot-header">
+                    <span>✅ 今日已完成（${doneVisible.length}项）</span>
+                    <span class="slot-header-right">
+                        <span>点绿勾可撤销</span>
+                        <button type="button" class="slot-add-memo-btn" data-action="clear-done">清空</button>
+                    </span>
+                </div>
+            `;
             doneVisible.forEach((item) => {
                 const cat = CATEGORY_META[item.category] || CATEGORY_META.relax;
                 html += `
@@ -3643,6 +3660,7 @@ input[type="time"].input-field {
         const today = getTodayStr();
 
         if (item.done) {
+            item.doneDate = today;
             if (item.canSplit) {
                 item.progress = 100;
                 item.estimateRemaining = 0;
@@ -4086,6 +4104,11 @@ input[type="time"].input-field {
             const { action, id } = target.dataset;
             if (action === "toggle-sched") {
                 toggleScheduleDone(id);
+            } else if (action === "clear-done") {
+                state.todaySchedule = (state.todaySchedule || []).filter((i) => i.locked || !i.done);
+                saveState(state);
+                renderSchedule();
+                showToast("已清空今日已完成列表（成就记录仍保留）✨");
             } else if (action === "toggle-memo") {
                 const memo = (state.memos || []).find((m) => m.id === id);
                 if (memo) {
@@ -4714,20 +4737,47 @@ input[type="time"].input-field {
         navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
 
+    function ensureDailyRollover() {
+        const today = getTodayStr();
+        if (!state || state.scheduleDate === today) {
+            return false;
+        }
+        (state.tasks || []).forEach((t) => {
+            if (t.pool === "habit" && t.canSplit && t.progress >= 100) {
+                t.progress = 0;
+            }
+        });
+        state.memos = (state.memos || [])
+            .filter((m) => m.repeat || !m.done)
+            .map((m) => (m.repeat ? { ...m, done: false } : m));
+        state.todaySchedule = buildLocalSchedule(state);
+        state.scheduleDate = today;
+        saveState(state);
+        renderAll();
+        syncScheduleToCloud(true);
+        return true;
+    }
+
     bindEvents();
     renderAll();
     autoRescheduleOverdue(true);
 
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden) {
-            autoRescheduleOverdue(false);
+            if (!ensureDailyRollover()) {
+                autoRescheduleOverdue(false);
+            }
         }
     });
     window.addEventListener("focus", () => {
-        autoRescheduleOverdue(false);
+        if (!ensureDailyRollover()) {
+            autoRescheduleOverdue(false);
+        }
     });
     setInterval(() => {
-        autoRescheduleOverdue(false);
+        if (!ensureDailyRollover()) {
+            autoRescheduleOverdue(false);
+        }
     }, 60 * 1000);
 })();
 
