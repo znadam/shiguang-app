@@ -1203,13 +1203,41 @@ input[type="time"].input-field {
     color: #5B43A8;
 }
 
+.archive-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #FCFBF9;
+    border: 1px solid var(--border);
+    margin-bottom: 8px;
+}
+
+.archive-item.cancelled {
+    opacity: 0.78;
+    border-style: dashed;
+}
+
+.archive-filter-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.archive-filter-row select {
+    padding: 7px 10px;
+    font-size: 12.5px;
+}
+
     </style>
 </head>
 <body>
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v20</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v21</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1374,6 +1402,28 @@ input[type="time"].input-field {
                         <button type="button" class="btn btn-soft btn-sm btn-block" id="copyReportBtn">复制这份报告</button>
                     </div>
                 </div>
+
+                <div class="card">
+                    <div class="card-title-row">
+                        <h2 class="card-title">📚 历史归档与复盘明细</h2>
+                        <span class="card-hint">周报/月报素材库</span>
+                    </div>
+                    <div class="archive-filter-row">
+                        <select id="archiveRangeFilter" class="select-field">
+                            <option value="week">近 7 天（本周）</option>
+                            <option value="month">近 30 天（本月）</option>
+                            <option value="all">全部历史</option>
+                        </select>
+                        <select id="archiveCatFilter" class="select-field">
+                            <option value="all">全部已完成</option>
+                            <option value="focus">⚡ 脑力学习</option>
+                            <option value="relax">🌿 轻松运动</option>
+                            <option value="chore">🧹 家务日常</option>
+                            <option value="cancelled">🚫 主动放弃（复盘）</option>
+                        </select>
+                    </div>
+                    <div id="archiveList"></div>
+                </div>
             </section>
 
             <!-- TAB 4: 设置 -->
@@ -1504,7 +1554,7 @@ input[type="time"].input-field {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v20 · 跨天自动清零修复版</div>
+                <div class="version-footer">当前版本：拾光 v21 · 归档策略 & 历史复盘版</div>
             </section>
         </main>
 
@@ -1613,6 +1663,13 @@ input[type="time"].input-field {
                     </div>
                 </div>
                 <div class="form-group">
+                    <label class="form-label" for="editTaskArchivePolicy">完成后归档策略</label>
+                    <select id="editTaskArchivePolicy" class="select-field">
+                        <option value="keep">📊 留存归档（计入周报/月报复盘）</option>
+                        <option value="ephemeral">💨 用完即弃（临时提醒，完成后清除不进报表）</option>
+                    </select>
+                </div>
+                <div class="form-group">
                     <label class="form-label" for="editTaskNote">备注</label>
                     <input type="text" id="editTaskNote" class="input-field" placeholder="可选，补充细节" />
                 </div>
@@ -1620,6 +1677,9 @@ input[type="time"].input-field {
                     <button type="button" class="btn btn-soft" id="cancelEditTaskBtn">取消</button>
                     <button type="button" class="btn btn-primary" id="saveEditTaskBtn">保存修改</button>
                 </div>
+                <button type="button" class="btn btn-soft btn-sm btn-block" id="abandonTaskBtn" style="margin-top: 8px; color: var(--danger);">
+                    🚫 主动放弃此项（退出待办，留作复盘）
+                </button>
             </div>
         </div>
 
@@ -1677,6 +1737,10 @@ input[type="time"].input-field {
                     </select>
                 </div>
                 <label class="checkbox-row">
+                    <input type="checkbox" id="newMemoEphemeral" checked />
+                    <span>💨 临时提醒，完成后不保留统计（用完即弃，不进周报）</span>
+                </label>
+                <label class="checkbox-row">
                     <input type="checkbox" id="newMemoRepeat" />
                     <span>每天重复提醒（如每天带工牌，次日自动恢复未勾选）</span>
                 </label>
@@ -1695,7 +1759,7 @@ input[type="time"].input-field {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v20";
+    const APP_VERSION = "v21";
 
     const SLOT_RULE_LABELS = {
         work_gap: "☀️ 工作时间",
@@ -3492,10 +3556,10 @@ input[type="time"].input-field {
         });
 
         const container = $("poolList");
-        const items = state.tasks.filter((t) => t.pool === state.activePool);
+        const items = state.tasks.filter((t) => t.pool === state.activePool && !t.completed && t.status !== "cancelled" && t.status !== "cleared");
 
         if (!items.length) {
-            container.innerHTML = `<div class="empty-state">这个池子目前空空的，在上面闪念箱随手记一句吧。</div>`;
+            container.innerHTML = `<div class="empty-state">这个池子目前空空的，已完成的任务都已自动归档到「成就 → 历史归档」。</div>`;
             return;
         }
 
@@ -3523,6 +3587,7 @@ input[type="time"].input-field {
                                 ? `<span class="tag tag-continue">进度型 ${Number(t.progress) || 0}% · 剩${getEffectiveDuration(t)}分</span>`
                                 : `<span class="tag">${t.duration || 15}分钟</span>`
                             }
+                            ${t.archivePolicy === "ephemeral" ? `<span class="tag">💨 用完即弃</span>` : ""}
                             ${t.fixedTime ? `<span class="tag tag-fixed-point">⏰ 定点 ${escapeHtml(t.fixedTime)} 准时</span>` : ""}
                             ${t.hardDeadlineTime ? `<span class="tag tag-early">⚡ 最晚 ${escapeHtml(t.hardDeadlineTime)} 结束</span>` : (t.preferEarly ? `<span class="tag tag-early">⚡ 尽量早做</span>` : "")}
                             ${t.startDate ? `<span class="tag tag-defer">⏰ ${escapeHtml(t.startDate)} 生效${t.startDate > today ? "（未到时间）" : ""}</span>` : ""}
@@ -3547,13 +3612,75 @@ input[type="time"].input-field {
         container.innerHTML = html;
     }
 
+    function getReportableHistory(records) {
+        return (records || []).filter((h) => h.status !== "cancelled" && h.archivePolicy !== "ephemeral");
+    }
+
+    function renderArchiveList() {
+        const listEl = $("archiveList");
+        if (!listEl) {
+            return;
+        }
+        const range = $("archiveRangeFilter")?.value || "week";
+        const catFilter = $("archiveCatFilter")?.value || "all";
+
+        let cutoff = "0000-00-00";
+        if (range === "week") {
+            cutoff = getOffsetDateStr(6);
+        } else if (range === "month") {
+            cutoff = getOffsetDateStr(29);
+        }
+
+        const filtered = (state.history || [])
+            .map((h, idx) => ({ ...h, _idx: idx }))
+            .filter((h) => (h.date || "") >= cutoff && h.archivePolicy !== "ephemeral")
+            .filter((h) => {
+                if (catFilter === "all") {
+                    return h.status !== "cancelled";
+                }
+                if (catFilter === "cancelled") {
+                    return h.status === "cancelled";
+                }
+                return h.status !== "cancelled" && h.category === catFilter;
+            })
+            .reverse();
+
+        if (!filtered.length) {
+            listEl.innerHTML = `<div class="empty-state" style="padding: 16px 8px;">该筛选条件下暂无归档记录。</div>`;
+            return;
+        }
+
+        listEl.innerHTML = filtered.slice(0, 40).map((h) => {
+            const isCancelled = h.status === "cancelled";
+            const cat = CATEGORY_META[h.category] || CATEGORY_META.relax;
+            return `
+                <div class="archive-item ${isCancelled ? "cancelled" : ""}">
+                    <div style="min-width: 0; flex: 1;">
+                        <div class="task-name" style="font-size: 13.5px;">${isCancelled ? "🚫 " : "✅ "}${escapeHtml(h.title)}</div>
+                        <div class="task-sub">
+                            <span>${escapeHtml(h.date || "")}${h.completedAt ? " " + escapeHtml(h.completedAt) : ""}</span>
+                            ${isCancelled
+                                ? `<span class="tag tag-deadline">主动放弃</span>`
+                                : `<span class="tag ${cat.cls}">${cat.icon} ${cat.label}</span><span class="tag">${Number(h.duration) || 15}分钟</span>`
+                            }
+                            ${h.plannedTime ? `<span class="tag">原计划 ${escapeHtml(h.plannedTime)}</span>` : ""}
+                        </div>
+                        ${h.note ? `<div class="form-help" style="margin-top: 4px;">${escapeHtml(h.note)}</div>` : ""}
+                    </div>
+                    <button type="button" class="memo-del-btn" data-action="delete-history" data-idx="${h._idx}" title="删除此条记录">✕</button>
+                </div>
+            `;
+        }).join("");
+    }
+
     function renderGrowth() {
-        const totalDone = state.history.length;
-        const totalMins = state.history.reduce((sum, h) => sum + (Number(h.duration) || 15), 0);
-        const wishesDone = state.history.filter((h) => h.pool === "wish").length;
+        const doneHistory = getReportableHistory(state.history);
+        const totalDone = doneHistory.length;
+        const totalMins = doneHistory.reduce((sum, h) => sum + (Number(h.duration) || 15), 0);
+        const wishesDone = doneHistory.filter((h) => h.pool === "wish").length;
 
         // Calculate streak
-        const uniqueDates = new Set(state.history.map((h) => h.date));
+        const uniqueDates = new Set(doneHistory.map((h) => h.date));
         let streak = 0;
         for (let i = 0; i < 365; i += 1) {
             const d = getOffsetDateStr(i);
@@ -3579,7 +3706,7 @@ input[type="time"].input-field {
         let maxCount = 1;
         for (let i = 6; i >= 0; i -= 1) {
             const ds = getOffsetDateStr(i);
-            const cnt = state.history.filter((h) => h.date === ds).length;
+            const cnt = doneHistory.filter((h) => h.date === ds).length;
             if (cnt > maxCount) {
                 maxCount = cnt;
             }
@@ -3596,6 +3723,8 @@ input[type="time"].input-field {
                 </div>
             `;
         }).join("");
+
+        renderArchiveList();
 
         if (state.lastReport) {
             $("reportOutput").style.display = "block";
@@ -3665,30 +3794,41 @@ input[type="time"].input-field {
                 item.progress = 100;
                 item.estimateRemaining = 0;
             }
-            state.history.push({
-                date: today,
-                title: item.title,
-                category: item.category || "relax",
-                pool: item.pool || "wish",
-                duration: item.duration || 15
-            });
-            if (item.taskId) {
-                const task = state.tasks.find((t) => t.id === item.taskId);
-                if (task) {
-                    if (task.canSplit) {
-                        task.progress = 100;
-                    }
-                    task.doneCount = (task.doneCount || 0) + 1;
-                    task.lastDoneDate = today;
-                    if (task.title.includes("扇贝") || task.title.includes("单词")) {
-                        state.cet6Words = Math.min(state.cet6Goal, state.cet6Words + 20);
-                    }
-                    if (task.pool === "deadline" || task.pool === "wish") {
-                        task.completed = true;
-                    }
+            const linkedTask = item.taskId ? state.tasks.find((t) => t.id === item.taskId) : null;
+            const policy = (linkedTask && linkedTask.archivePolicy) || item.archivePolicy || "keep";
+            const nowObj = new Date();
+            const completedAt = `${String(nowObj.getHours()).padStart(2, "0")}:${String(nowObj.getMinutes()).padStart(2, "0")}`;
+
+            if (policy !== "ephemeral") {
+                state.history.push({
+                    date: today,
+                    completedAt,
+                    plannedTime: item.time || "",
+                    title: item.title,
+                    category: item.category || "relax",
+                    pool: item.pool || "wish",
+                    duration: item.duration || 15,
+                    status: "completed",
+                    archivePolicy: "keep",
+                    note: (linkedTask && linkedTask.note) || ""
+                });
+            }
+
+            if (linkedTask) {
+                if (linkedTask.canSplit) {
+                    linkedTask.progress = 100;
+                }
+                linkedTask.doneCount = (linkedTask.doneCount || 0) + 1;
+                linkedTask.lastDoneDate = today;
+                if (linkedTask.title.includes("扇贝") || linkedTask.title.includes("单词")) {
+                    state.cet6Words = Math.min(state.cet6Goal, state.cet6Words + 20);
+                }
+                if (linkedTask.pool === "deadline" || linkedTask.pool === "wish") {
+                    linkedTask.completed = true;
+                    linkedTask.status = policy === "ephemeral" ? "cleared" : "completed";
                 }
             }
-            showToast("太棒了！又攒下了一点今天的微光 ✨");
+            showToast(policy === "ephemeral" ? "已完成并清除（不计入周报统计）✓" : "太棒了！已归档进你的成长账本 ✨");
         } else {
             if (item.canSplit && (Number(item.progress) || 0) >= 100) {
                 item.progress = 80;
@@ -3984,7 +4124,9 @@ input[type="time"].input-field {
         const days = period === "week" ? 7 : 30;
         const label = period === "week" ? "本周" : "本月";
         const cutoff = getOffsetDateStr(days - 1);
-        const records = state.history.filter((h) => h.date >= cutoff);
+        const periodAll = state.history.filter((h) => h.date >= cutoff && h.archivePolicy !== "ephemeral");
+        const records = periodAll.filter((h) => h.status !== "cancelled");
+        const cancelledRecords = periodAll.filter((h) => h.status === "cancelled");
         const totalMins = records.reduce((s, r) => s + (Number(r.duration) || 15), 0);
         const focusCnt = records.filter((r) => r.category === "focus").length;
         const relaxCnt = records.filter((r) => r.category === "relax").length;
@@ -3998,10 +4140,11 @@ input[type="time"].input-field {
             if ((state.settings.apiKey || "").trim()) {
                 const prompt = [
                     `请用温暖、具体、有实证感但绝不鸡汤的语气，为用户写一份${label}成长复盘（200字左右），帮她看见自己实实在在的积累，对抗“虚度光阴”的焦虑。`,
-                    `统计：共完成 ${records.length} 件小事，累计投入约 ${(totalMins / 60).toFixed(1)} 小时（学习/正事 ${focusCnt} 次、放松/运动 ${relaxCnt} 次、家务/日常 ${choreCnt} 次），六级词汇已推进到 ${state.cet6Words}/${state.cet6Goal}。`,
+                    `成果统计（口径A，不含用完即弃的零碎提醒）：共完成 ${records.length} 件正事/小事，累计投入约 ${(totalMins / 60).toFixed(1)} 小时（学习/脑力 ${focusCnt} 次、放松/运动 ${relaxCnt} 次、家务/日常 ${choreCnt} 次），六级词汇已推进到 ${state.cet6Words}/${state.cet6Goal}。`,
                     `具体完成记录：${records.map((r) => r.title).join("、") || "刚开始起步"}。`,
+                    cancelledRecords.length ? `复盘视角（口径B）：主动放弃了 ${cancelledRecords.length} 项未落地计划（${cancelledRecords.map((r) => r.title).join("、")}），说明在学会主动减负。` : "",
                     "最后给一句温和的下一阶段小建议。"
-                ].join("\n");
+                ].filter(Boolean).join("\n");
                 const aiText = await callDeepSeek([{ role: "user", content: prompt }], false);
                 if (aiText) {
                     state.lastReport = aiText.trim();
@@ -4016,16 +4159,20 @@ input[type="time"].input-field {
         }
 
         const topTitles = [...new Set(records.map((r) => r.title))].slice(0, 5).join("、") || "迈出了记录的第一步";
-        state.lastReport = [
+        const reportParts = [
             `【${label}微光成长战报】`,
-            `这一阶段，你一共亲手完成了 ${records.length} 件具体的小事，把大约 ${(totalMins / 60).toFixed(1)} 小时的碎片时间，从无意识刷手机里抢了回来。`,
-            `• 学习与正事：${focusCnt} 次（六级词汇已累计 ${state.cet6Words} / ${state.cet6Goal} 词）`,
+            `这一阶段，你一共亲手完成了 ${records.length} 件值得留存的事，把大约 ${(totalMins / 60).toFixed(1)} 小时的碎片时间，从无意识刷手机里抢了回来。`,
+            `• 学习与脑力：${focusCnt} 次（六级词汇已累计 ${state.cet6Words} / ${state.cet6Goal} 词）`,
             `• 运动与自我治愈：${relaxCnt} 次`,
             `• 家务与生活照料：${choreCnt} 次`,
-            `你实实在在做成的事情包括：${topTitles}。`,
-            `成长从来不是靠某一天突然逆袭，而是这些看似微小的打勾叠加出来的。下周继续保持轻松节奏，先做一件最顺手的小事就好。`
-        ].join("\n\n");
+            `你实实在在做成的事情包括：${topTitles}。`
+        ];
+        if (cancelledRecords.length) {
+            reportParts.push(`• 主动减负复盘：本期主动放弃了 ${cancelledRecords.length} 项（${cancelledRecords.map((r) => r.title).slice(0, 3).join("、")}），及时砍掉不合适的计划同样是清醒的成长。`);
+        }
+        reportParts.push("成长从来不是靠某一天突然逆袭，而是这些看似微小的打勾叠加出来的。下周继续保持轻松节奏，先做一件最顺手的小事就好。");
 
+        state.lastReport = reportParts.join("\n\n");
         saveState(state);
         outEl.textContent = state.lastReport;
         $("reportActions").style.display = "block";
@@ -4113,15 +4260,24 @@ input[type="time"].input-field {
                 const memo = (state.memos || []).find((m) => m.id === id);
                 if (memo) {
                     memo.done = !memo.done;
+                    const memoPolicy = memo.archivePolicy || "ephemeral";
                     if (memo.done) {
-                        state.history.push({
-                            date: getTodayStr(),
-                            title: `随手小事：${memo.title}`,
-                            category: "chore",
-                            pool: "memo",
-                            duration: 2
-                        });
-                        showToast("顺手搞定一件小事 ✨");
+                        if (memoPolicy === "keep") {
+                            const nowObj = new Date();
+                            state.history.push({
+                                date: getTodayStr(),
+                                completedAt: `${String(nowObj.getHours()).padStart(2, "0")}:${String(nowObj.getMinutes()).padStart(2, "0")}`,
+                                title: `随手小事：${memo.title}`,
+                                category: "chore",
+                                pool: "memo",
+                                duration: 2,
+                                status: "completed",
+                                archivePolicy: "keep"
+                            });
+                            showToast("顺手搞定并已计入成长统计 ✨");
+                        } else {
+                            showToast("顺手搞定，用完即弃不占周报 ✓");
+                        }
                     }
                     saveState(state);
                     renderAll();
@@ -4163,6 +4319,9 @@ input[type="time"].input-field {
             const fallbackSlot = new Date().getHours() < 12 ? "morning_work" : "afternoon_work";
             $("newMemoSlot").value = (defaultSlot && defaultSlot !== "work_gap") ? defaultSlot : fallbackSlot;
             $("newMemoRepeat").checked = false;
+            if ($("newMemoEphemeral")) {
+                $("newMemoEphemeral").checked = true;
+            }
             $("addMemoModal").classList.add("open");
             setTimeout(() => $("newMemoTitle").focus(), 100);
         }
@@ -4185,6 +4344,7 @@ input[type="time"].input-field {
                 title,
                 slot: $("newMemoSlot").value || "work_gap",
                 repeat: Boolean($("newMemoRepeat").checked),
+                archivePolicy: ($("newMemoEphemeral") && !$("newMemoEphemeral").checked) ? "keep" : "ephemeral",
                 done: false,
                 createdAt: getTodayStr()
             });
@@ -4417,6 +4577,9 @@ input[type="time"].input-field {
             $("editTaskSlot").value = task.preferredSlot || "work_gap";
             $("editTaskMode").value = task.canSplit ? "split" : "fixed";
             $("editTaskProgress").value = String(Number(task.progress) || 0);
+            if ($("editTaskArchivePolicy")) {
+                $("editTaskArchivePolicy").value = task.archivePolicy || "keep";
+            }
             $("editTaskNote").value = task.note || "";
             $("editTaskModal").classList.add("open");
         }
@@ -4462,6 +4625,7 @@ input[type="time"].input-field {
             task.preferredSlot = $("editTaskSlot").value;
             task.canSplit = $("editTaskMode").value === "split";
             task.progress = Math.max(0, Math.min(100, Number($("editTaskProgress").value) || 0));
+            task.archivePolicy = $("editTaskArchivePolicy") ? $("editTaskArchivePolicy").value : "keep";
             task.note = $("editTaskNote").value.trim();
 
             // If deferred to a future date, remove from today's schedule so it won't disturb today
@@ -4501,6 +4665,59 @@ input[type="time"].input-field {
             syncScheduleToCloud(true);
             closeEditTaskModal();
             showToast("任务已更新 ✨");
+        });
+
+        $("abandonTaskBtn").addEventListener("click", () => {
+            if (!editingTaskId) {
+                return;
+            }
+            const task = state.tasks.find((t) => t.id === editingTaskId);
+            if (!task) {
+                closeEditTaskModal();
+                return;
+            }
+            const policy = $("editTaskArchivePolicy") ? $("editTaskArchivePolicy").value : (task.archivePolicy || "keep");
+            task.status = policy === "ephemeral" ? "cleared" : "cancelled";
+            task.completed = true;
+            state.todaySchedule = (state.todaySchedule || []).filter((s) => s.taskId !== task.id);
+
+            if (policy !== "ephemeral") {
+                const nowObj = new Date();
+                state.history.push({
+                    date: getTodayStr(),
+                    completedAt: `${String(nowObj.getHours()).padStart(2, "0")}:${String(nowObj.getMinutes()).padStart(2, "0")}`,
+                    title: task.title,
+                    category: task.category || "relax",
+                    pool: task.pool || "wish",
+                    duration: task.duration || 15,
+                    status: "cancelled",
+                    archivePolicy: "keep",
+                    note: $("editTaskNote").value.trim() || "主动放弃，留作复盘"
+                });
+            }
+
+            saveState(state);
+            renderAll();
+            syncScheduleToCloud(true);
+            closeEditTaskModal();
+            showToast(policy === "ephemeral" ? "已放弃并清除 ✓" : "已标为「主动放弃」，留作复盘减负 🌿");
+        });
+
+        // Archive filters & delete history record
+        $("archiveRangeFilter")?.addEventListener("change", renderArchiveList);
+        $("archiveCatFilter")?.addEventListener("change", renderArchiveList);
+        $("archiveList")?.addEventListener("click", (e) => {
+            const btn = e.target.closest('[data-action="delete-history"]');
+            if (!btn) {
+                return;
+            }
+            const idx = Number(btn.dataset.idx);
+            if (!Number.isNaN(idx) && idx >= 0 && idx < state.history.length) {
+                state.history.splice(idx, 1);
+                saveState(state);
+                renderGrowth();
+                showToast("已删除该条历史记录");
+            }
         });
 
         // Growth
