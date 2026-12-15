@@ -1231,13 +1231,75 @@ input[type="time"].input-field {
     font-size: 12.5px;
 }
 
+/* Gap Micro-Movement Card */
+.movement-card {
+    background: linear-gradient(135deg, #F6FBF8 0%, #EEF6F1 100%);
+    border: 1px solid #D3E4D9;
+}
+
+.movement-action-box {
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(74, 122, 94, 0.16);
+    border-radius: var(--radius-md);
+    padding: 12px 13px;
+    margin: 10px 0;
+}
+
+.movement-action-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.movement-action-desc {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    line-height: 1.5;
+}
+
+.movement-slots-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 8px 0 10px;
+    align-items: center;
+}
+
+.movement-slot-pill {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid #D8E6DD;
+    color: var(--primary);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.movement-slot-pill.done {
+    background: var(--primary);
+    color: #FFFFFF;
+    border-color: var(--primary);
+}
+
+.movement-actions-row {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr 1fr;
+    gap: 7px;
+}
+
     </style>
 </head>
 <body>
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v21</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v22</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1302,6 +1364,30 @@ input[type="time"].input-field {
                     <button type="button" class="btn btn-soft btn-sm btn-block" id="pushEveningBtn" style="margin-top: 8px;">
                         🔔 立即通过 Bark 推今晚防刷手机菜单
                     </button>
+                </div>
+
+                <!-- 独立间隙微运动卡片（不占正事时间槽，不进 iPhone 日历） -->
+                <div class="card movement-card" id="gapMovementCard">
+                    <div class="card-title-row">
+                        <div>
+                            <h2 class="card-title">🧘 今日间隙微运动</h2>
+                            <div class="card-hint">自动避开会议与正事 · 每日动作不重样 · 经 Bark 轻提醒</div>
+                        </div>
+                        <span class="tag tag-today" id="movementProgressBadge">今日 0 / 5 次</span>
+                    </div>
+                    <div class="movement-action-box">
+                        <div class="movement-action-name">
+                            <span id="movementActionName">踮脚提踵 30 秒</span>
+                            <span class="tag tag-relax" id="movementActionMeta">坐姿低调 · 下肢 · 30秒</span>
+                        </div>
+                        <div class="movement-action-desc" id="movementActionDesc">坐在椅子上或站起，双脚交替踮脚尖再缓慢放下，促进小腿循环。</div>
+                    </div>
+                    <div class="movement-slots-row" id="movementSlotsRow"></div>
+                    <div class="movement-actions-row">
+                        <button type="button" class="btn btn-primary btn-sm" id="moveDoneBtn">✓ 做完了</button>
+                        <button type="button" class="btn btn-soft btn-sm" id="moveSnoozeBtn">⏰ 稍后15分</button>
+                        <button type="button" class="btn btn-soft btn-sm" id="moveSwapBtn">🎲 换一个</button>
+                    </div>
                 </div>
 
                 <div id="scheduleTimeline"></div>
@@ -1544,6 +1630,32 @@ input[type="time"].input-field {
 
                 <div class="card">
                     <div class="card-title-row">
+                        <h2 class="card-title">🧘 间隙微运动设置</h2>
+                        <span class="card-hint">自动填补工作空隙</span>
+                    </div>
+                    <label class="checkbox-row">
+                        <input type="checkbox" id="gapMoveEnabled" checked />
+                        <span>开启工位间隙微运动轻提醒（默认不导出到 iPhone 日历）</span>
+                    </label>
+                    <div class="inline-row" style="margin-bottom: 10px;">
+                        <div>
+                            <label class="form-label" for="gapMoveTarget">每日目标次数</label>
+                            <input type="number" id="gapMoveTarget" class="input-field" min="1" max="10" value="5" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="gapMoveMinGap">最小间隔（分钟）</label>
+                            <input type="number" id="gapMoveMinGap" class="input-field" min="20" max="120" step="5" value="35" />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="gapMoveWindows">有效提醒窗口（逗号分隔）</label>
+                        <input type="text" id="gapMoveWindows" class="input-field" value="09:00-12:00, 13:30-17:30" />
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm btn-block" id="saveGapMoveBtn">保存并重新分配今日空闲提醒点</button>
+                </div>
+
+                <div class="card">
+                    <div class="card-title-row">
                         <h2 class="card-title">数据备份与重置</h2>
                         <span class="card-hint">本地安全存储</span>
                     </div>
@@ -1554,7 +1666,7 @@ input[type="time"].input-field {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v21 · 归档策略 & 历史复盘版</div>
+                <div class="version-footer">当前版本：拾光 v22 · 间隙微运动 & 每日动作轮换版</div>
             </section>
         </main>
 
@@ -1759,7 +1871,26 @@ input[type="time"].input-field {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v21";
+    const APP_VERSION = "v22";
+
+    const MICRO_MOVEMENTS = [
+        { id: "mv1", name: "踮脚提踵 30 秒", desc: "坐在椅子上或站起，双脚交替踮脚尖再缓慢放下，促进小腿循环。", scene: "坐姿低调", part: "下肢", sec: "30秒" },
+        { id: "mv2", name: "肩部向后环绕 10 圈", desc: "双肩放松向上提、向后画大圈沉肩，立刻缓解久坐僵硬。", scene: "坐姿低调", part: "肩颈", sec: "30秒" },
+        { id: "mv3", name: "起身接水 + 慢走两步", desc: "顺路去茶水间倒半杯温水，回来时刻意把步子放慢舒展身体。", scene: "接水走动", part: "全身", sec: "90秒" },
+        { id: "mv4", name: "坐姿脊柱猫牛式", desc: "双手扶膝，吸气微挺胸抬头，呼气含胸微拱背，重复 5 次。", scene: "坐姿低调", part: "腰背", sec: "45秒" },
+        { id: "mv5", name: "20-20-20 远眺护眼", desc: "抬头看窗外 6 米以外的远处至少 20 秒，眨眼放松眼肌。", scene: "坐姿低调", part: "眼部", sec: "25秒" },
+        { id: "mv6", name: "手腕伸展 + 握拳张开", desc: "双臂前伸，手掌向上/向下轻拉手腕各 10 秒，缓解敲键盘疲劳。", scene: "坐姿低调", part: "手腕", sec: "30秒" },
+        { id: "mv7", name: "4-7-8 放松呼吸 3 轮", desc: "鼻吸 4 秒、轻屏息 4 秒、缓呼 6 秒，给紧绷的大脑降噪。", scene: "坐姿低调", part: "呼吸", sec: "45秒" },
+        { id: "mv8", name: "颈部侧向轻拉伸", desc: "头向右侧轻倾感受左侧牵拉 15 秒，换边重复，切忌猛甩。", scene: "坐姿低调", part: "肩颈", sec: "40秒" },
+        { id: "mv9", name: "坐姿左右轻转腰", desc: "骨盆稳坐，上半身轻扶椅背缓慢向右转停留 10 秒，再换左边。", scene: "坐姿低调", part: "腰背", sec: "35秒" },
+        { id: "mv10", name: "站立伸懒腰扩胸", desc: "起身双手十指相扣举过头顶向上延伸，深吸一口气再缓缓放下。", scene: "工位站立", part: "全身", sec: "25秒" },
+        { id: "mv11", name: "坐姿勾脚背 + 脚踝绕圈", desc: "桌下悄悄把双脚勾起绷直各 10 秒，再顺逆时针转脚踝 5 圈。", scene: "坐姿低调", part: "下肢", sec: "40秒" },
+        { id: "mv12", name: "蝴蝶背夹肩胛骨", desc: "双肘向后轻夹，想象背部夹住一支笔保持 5 秒后放松，做 5 组。", scene: "坐姿低调", part: "肩颈", sec: "40秒" },
+        { id: "mv13", name: "站立微蹲 8 次", desc: "去走廊或工位旁扶桌轻屈膝半蹲，唤醒久坐沉睡的腿臀肌肉。", scene: "工位站立", part: "下肢", sec: "45秒" },
+        { id: "mv14", name: "搓热掌心敷眼 20 秒", desc: "快速搓热双手掌心，轻盖在闭着的双眼上感受温热放松。", scene: "坐姿低调", part: "眼部", sec: "30秒" },
+        { id: "mv15", name: "收下巴矫正乌龟颈", desc: "目视前方，把下巴水平向后微收保持 5 秒再放松，重复 6 次。", scene: "坐姿低调", part: "肩颈", sec: "40秒" },
+        { id: "mv16", name: "起身窗边站立 1 分钟", desc: "离开屏幕走到窗边站着发呆 1 分钟，顺便活动下肩背。", scene: "接水走动", part: "全身", sec: "60秒" }
+    ];
 
     const SLOT_RULE_LABELS = {
         work_gap: "☀️ 工作时间",
@@ -1937,6 +2068,18 @@ input[type="time"].input-field {
             ],
             scheduleDate: today,
             todaySchedule: [],
+            gapMovement: {
+                enabled: true,
+                targetCount: 5,
+                minInterval: 35,
+                maxInterval: 85,
+                windows: ["09:00-12:00", "13:30-17:30"],
+                date: today,
+                doneCount: 0,
+                dailyPoolIds: [],
+                currentActionIdx: 0,
+                reminders: []
+            },
             memos: [
                 {
                     id: "m_1",
@@ -1988,6 +2131,9 @@ input[type="time"].input-field {
             }
             if (!Array.isArray(parsed.memos)) {
                 parsed.memos = createDefaultState().memos;
+            }
+            if (!parsed.gapMovement) {
+                parsed.gapMovement = createDefaultState().gapMovement;
             }
             // Upgrade legacy tasks with canSplit/progress/startDate defaults
             const today = getTodayStr();
@@ -3146,7 +3292,7 @@ input[type="time"].input-field {
                 throw new Error(`读取仓库失败 (${getResp.status})，请检查 Token 权限`);
             }
 
-            // 2. Build updated schedule payload
+            // 2. Build updated schedule payload (main tasks + optional gap micro-movement reminders)
             const items = (state.todaySchedule || [])
                 .filter((i) => !i.locked && !i.postponed)
                 .map((i) => {
@@ -3161,6 +3307,22 @@ input[type="time"].input-field {
                     };
                 })
                 .filter((i) => i.startMin !== null && !Number.isNaN(i.startMin));
+
+            if (state.gapMovement && state.gapMovement.enabled && Array.isArray(state.gapMovement.reminders)) {
+                state.gapMovement.reminders
+                    .filter((r) => !r.done)
+                    .forEach((r) => {
+                        const act = getMovementById(r.actionId);
+                        items.push({
+                            id: r.id,
+                            title: `🧘 工位微运动：${act.name}（${act.scene}）`,
+                            startMin: Number(r.startMin),
+                            duration: 1,
+                            done: false,
+                            notified: prevNotifiedMap.get(`${r.id}_${Number(r.startMin)}`) || false
+                        });
+                    });
+            }
 
             const contentObj = {
                 date: state.scheduleDate || getTodayStr(),
@@ -3367,8 +3529,237 @@ input[type="time"].input-field {
         skipBtn.dataset.id = focus.id;
     }
 
+    function ensureDailyMovementPool(gm, today) {
+        if (!gm.dailyPoolIds || !gm.dailyPoolIds.length || gm.date !== today) {
+            const shuffled = [...MICRO_MOVEMENTS].sort(() => Math.random() - 0.5);
+            gm.dailyPoolIds = shuffled.slice(0, Math.min(8, shuffled.length)).map((m) => m.id);
+            gm.currentActionIdx = 0;
+            gm.doneCount = 0;
+            gm.date = today;
+        }
+    }
+
+    function getMovementById(id) {
+        return MICRO_MOVEMENTS.find((m) => m.id === id) || MICRO_MOVEMENTS[0];
+    }
+
+    function buildGapMovementReminders(st, forceRegen) {
+        if (!st.gapMovement) {
+            st.gapMovement = createDefaultState().gapMovement;
+        }
+        const gm = st.gapMovement;
+        const today = getTodayStr();
+        ensureDailyMovementPool(gm, today);
+
+        if (!gm.enabled) {
+            gm.reminders = [];
+            return;
+        }
+
+        const existingDone = (gm.date === today && Array.isArray(gm.reminders))
+            ? gm.reminders.filter((r) => r.done)
+            : [];
+        if (!forceRegen && gm.date === today && Array.isArray(gm.reminders) && gm.reminders.length) {
+            return;
+        }
+
+        const target = Math.max(1, Math.min(10, Number(gm.targetCount) || 5));
+        const minGap = Math.max(20, Number(gm.minInterval) || 35);
+        const maxGap = Math.max(minGap + 10, Number(gm.maxInterval) || 85);
+        const remainNeeded = Math.max(0, target - existingDone.length);
+
+        // Collect ALL busy intervals: locked boundaries + scheduled main tasks
+        const busy = [];
+        getActiveBoundariesToday(st).forEach((b) => {
+            parseBoundaryIntervals(b).forEach(([s, e]) => busy.push([s, e]));
+        });
+        (st.todaySchedule || []).forEach((item) => {
+            if (item.locked || item.postponed) {
+                return;
+            }
+            const s = parseHHMM(item.time);
+            const e = parseEndMin(item);
+            if (s !== null && e !== null) {
+                busy.push([s - 5, e + 5]);
+            }
+        });
+        busy.sort((a, b) => a[0] - b[0]);
+
+        const windows = (Array.isArray(gm.windows) && gm.windows.length ? gm.windows : ["09:00-12:00", "13:30-17:30"])
+            .map((w) => {
+                const parts = String(w).match(/\d{1,2}:\d{2}/g);
+                if (!parts || parts.length < 2) {
+                    return null;
+                }
+                const s = parseHHMM(parts[0]);
+                const e = parseHHMM(parts[1]);
+                return (s !== null && e !== null && e > s) ? [s, e] : null;
+            })
+            .filter(Boolean);
+
+        const nowMin = getNowStartMin();
+        const generated = [...existingDone];
+        let lastPlacedMin = existingDone.length
+            ? Math.max(...existingDone.map((r) => r.startMin))
+            : nowMin - minGap;
+
+        for (let i = 0; i < remainNeeded; i += 1) {
+            // Slight random jitter between minGap and avg step
+            const jitter = Math.floor(Math.random() * Math.min(25, Math.max(5, maxGap - minGap)));
+            const desiredMin = Math.max(nowMin + 5, lastPlacedMin + minGap + jitter);
+            let chosen = null;
+
+            for (const [ws, we] of windows) {
+                const startSearch = Math.max(ws, desiredMin);
+                if (startSearch >= we - 5) {
+                    continue;
+                }
+                const win = findFreeWindow(startSearch, 3, busy, we);
+                if (win) {
+                    chosen = win[0];
+                    break;
+                }
+            }
+
+            if (chosen === null) {
+                break;
+            }
+
+            const actionId = gm.dailyPoolIds[(existingDone.length + i) % gm.dailyPoolIds.length];
+            generated.push({
+                id: uid("gmv"),
+                startMin: chosen,
+                time: formatMin(chosen),
+                actionId,
+                done: false
+            });
+            lastPlacedMin = chosen;
+        }
+
+        gm.reminders = generated.sort((a, b) => a.startMin - b.startMin);
+        gm.doneCount = existingDone.length;
+    }
+
+    function renderGapMovementCard() {
+        const cardEl = $("gapMovementCard");
+        if (!cardEl) {
+            return;
+        }
+        if (!state.gapMovement) {
+            state.gapMovement = createDefaultState().gapMovement;
+        }
+        const gm = state.gapMovement;
+        if (!gm.enabled) {
+            cardEl.style.display = "none";
+            return;
+        }
+        cardEl.style.display = "block";
+        buildGapMovementReminders(state, false);
+
+        const target = Number(gm.targetCount) || 5;
+        const doneCnt = (gm.reminders || []).filter((r) => r.done).length;
+        const nextReminder = (gm.reminders || []).find((r) => !r.done) || null;
+        const actionId = nextReminder
+            ? nextReminder.actionId
+            : gm.dailyPoolIds[(gm.currentActionIdx || 0) % gm.dailyPoolIds.length];
+        const action = getMovementById(actionId);
+
+        $("movementProgressBadge").textContent = `今日 ${doneCnt} / ${target} 次`;
+        $("movementActionName").textContent = action.name;
+        $("movementActionMeta").textContent = `${action.scene} · ${action.part} · ${action.sec}`;
+        $("movementActionDesc").textContent = action.desc;
+
+        const slotsRow = $("movementSlotsRow");
+        if (!gm.reminders || !gm.reminders.length) {
+            slotsRow.innerHTML = `<span class="card-hint">今日工作窗口已结束，明天继续轻松动一动 🌿</span>`;
+        } else {
+            slotsRow.innerHTML = `<span class="card-hint" style="margin-right: 2px;">空闲提醒点：</span>` +
+                gm.reminders.map((r) => `
+                    <span class="movement-slot-pill ${r.done ? "done" : ""}" title="${escapeHtml(getMovementById(r.actionId).name)}">
+                        ${r.done ? "✓ " : ""}${escapeHtml(r.time)}
+                    </span>
+                `).join("");
+        }
+    }
+
+    function completeGapMovement() {
+        if (!state.gapMovement) {
+            return;
+        }
+        const gm = state.gapMovement;
+        const next = (gm.reminders || []).find((r) => !r.done);
+        const action = getMovementById(
+            next ? next.actionId : gm.dailyPoolIds[(gm.currentActionIdx || 0) % gm.dailyPoolIds.length]
+        );
+        if (next) {
+            next.done = true;
+        }
+        gm.doneCount = (gm.reminders || []).filter((r) => r.done).length;
+        gm.currentActionIdx = ((gm.currentActionIdx || 0) + 1) % gm.dailyPoolIds.length;
+
+        const nowObj = new Date();
+        state.history.push({
+            date: getTodayStr(),
+            completedAt: `${String(nowObj.getHours()).padStart(2, "0")}:${String(nowObj.getMinutes()).padStart(2, "0")}`,
+            title: `工位微运动：${action.name}`,
+            category: "relax",
+            pool: "movement",
+            duration: 2,
+            status: "completed",
+            archivePolicy: "keep",
+            note: `${action.scene} · ${action.part}`
+        });
+
+        saveState(state);
+        renderAll();
+        syncScheduleToCloud(true);
+        showToast(`🧘 漂亮！已完成「${action.name}」（今日第 ${gm.doneCount} 次）`);
+    }
+
+    function snoozeGapMovement() {
+        if (!state.gapMovement) {
+            return;
+        }
+        const gm = state.gapMovement;
+        const next = (gm.reminders || []).find((r) => !r.done);
+        if (!next) {
+            showToast("今天后面的微运动已全部完成啦 ✨");
+            return;
+        }
+        const nowMin = getNowStartMin();
+        const newMin = Math.min(17 * 60 + 45, Math.max(nowMin + 15, next.startMin + 15));
+        next.startMin = newMin;
+        next.time = formatMin(newMin);
+        gm.reminders.sort((a, b) => a.startMin - b.startMin);
+        saveState(state);
+        renderGapMovementCard();
+        syncScheduleToCloud(true);
+        showToast(`⏰ 已温柔延后到 ${next.time} 再提醒你动一动`);
+    }
+
+    function swapGapMovementAction() {
+        if (!state.gapMovement) {
+            return;
+        }
+        const gm = state.gapMovement;
+        const next = (gm.reminders || []).find((r) => !r.done);
+        const curId = next ? next.actionId : gm.dailyPoolIds[(gm.currentActionIdx || 0) % gm.dailyPoolIds.length];
+        const candidates = MICRO_MOVEMENTS.filter((m) => m.id !== curId);
+        const picked = candidates[Math.floor(Math.random() * candidates.length)] || MICRO_MOVEMENTS[0];
+        if (next) {
+            next.actionId = picked.id;
+        } else {
+            gm.currentActionIdx = ((gm.currentActionIdx || 0) + 1) % gm.dailyPoolIds.length;
+        }
+        saveState(state);
+        renderGapMovementCard();
+        syncScheduleToCloud(true);
+        showToast(`🎲 已换一个动作：${picked.name}`);
+    }
+
     function renderSchedule() {
         renderFocusCard();
+        renderGapMovementCard();
         const container = $("scheduleTimeline");
         const visible = state.todaySchedule.filter((item) => !item.postponed);
 
@@ -3747,6 +4138,13 @@ input[type="time"].input-field {
             cloudBadge.className = enabled ? "tag tag-today" : "tag";
         }
 
+        if (state.gapMovement && $("gapMoveEnabled")) {
+            $("gapMoveEnabled").checked = Boolean(state.gapMovement.enabled);
+            $("gapMoveTarget").value = String(state.gapMovement.targetCount || 5);
+            $("gapMoveMinGap").value = String(state.gapMovement.minInterval || 35);
+            $("gapMoveWindows").value = (state.gapMovement.windows || ["09:00-12:00", "13:30-17:30"]).join(", ");
+        }
+
         const listEl = $("boundaryList");
         if (!state.boundaries.length) {
             listEl.innerHTML = `<div class="empty-state">暂无禁区，可在下方添加。</div>`;
@@ -4098,6 +4496,7 @@ input[type="time"].input-field {
 
             state.scheduleDate = getTodayStr();
             state.todaySchedule = generated || buildLocalSchedule(state, nowStartMin);
+            buildGapMovementReminders(state, true);
             saveState(state);
             renderSchedule();
             syncScheduleToCloud(true);
@@ -4129,7 +4528,8 @@ input[type="time"].input-field {
         const cancelledRecords = periodAll.filter((h) => h.status === "cancelled");
         const totalMins = records.reduce((s, r) => s + (Number(r.duration) || 15), 0);
         const focusCnt = records.filter((r) => r.category === "focus").length;
-        const relaxCnt = records.filter((r) => r.category === "relax").length;
+        const moveCnt = records.filter((r) => r.pool === "movement").length;
+        const relaxCnt = records.filter((r) => r.category === "relax" && r.pool !== "movement").length;
         const choreCnt = records.filter((r) => r.category === "chore").length;
 
         const outEl = $("reportOutput");
@@ -4163,6 +4563,7 @@ input[type="time"].input-field {
             `【${label}微光成长战报】`,
             `这一阶段，你一共亲手完成了 ${records.length} 件值得留存的事，把大约 ${(totalMins / 60).toFixed(1)} 小时的碎片时间，从无意识刷手机里抢了回来。`,
             `• 学习与脑力：${focusCnt} 次（六级词汇已累计 ${state.cet6Words} / ${state.cet6Goal} 词）`,
+            `• 工位微运动：${moveCnt} 次（碎片护颈放松）`,
             `• 运动与自我治愈：${relaxCnt} 次`,
             `• 家务与生活照料：${choreCnt} 次`,
             `你实实在在做成的事情包括：${topTitles}。`
@@ -4227,6 +4628,28 @@ input[type="time"].input-field {
 
         // Schedule actions
         $("generateScheduleBtn").addEventListener("click", handleGenerateSchedule);
+
+        $("moveDoneBtn")?.addEventListener("click", completeGapMovement);
+        $("moveSnoozeBtn")?.addEventListener("click", snoozeGapMovement);
+        $("moveSwapBtn")?.addEventListener("click", swapGapMovementAction);
+
+        $("saveGapMoveBtn")?.addEventListener("click", () => {
+            if (!state.gapMovement) {
+                state.gapMovement = createDefaultState().gapMovement;
+            }
+            state.gapMovement.enabled = Boolean($("gapMoveEnabled").checked);
+            state.gapMovement.targetCount = Math.max(1, Math.min(10, Number($("gapMoveTarget").value) || 5));
+            state.gapMovement.minInterval = Math.max(20, Math.min(120, Number($("gapMoveMinGap").value) || 35));
+            const winRaw = $("gapMoveWindows").value.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+            if (winRaw.length) {
+                state.gapMovement.windows = winRaw;
+            }
+            buildGapMovementReminders(state, true);
+            saveState(state);
+            renderAll();
+            syncScheduleToCloud(true);
+            showToast("🧘 间隙微运动设置已保存并重新分配空闲提醒点");
+        });
 
         $("exportCalendarBtn").addEventListener("click", () => {
             const pending = state.todaySchedule.filter((i) => !i.locked && !i.done && !i.postponed);
@@ -4969,6 +5392,7 @@ input[type="time"].input-field {
             .map((m) => (m.repeat ? { ...m, done: false } : m));
         state.todaySchedule = buildLocalSchedule(state);
         state.scheduleDate = today;
+        buildGapMovementReminders(state, true);
         saveState(state);
         renderAll();
         syncScheduleToCloud(true);
