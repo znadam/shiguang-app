@@ -1299,7 +1299,7 @@ input[type="time"].input-field {
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v22</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v23</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1666,7 +1666,7 @@ input[type="time"].input-field {
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v22 · 间隙微运动 & 每日动作轮换版</div>
+                <div class="version-footer">当前版本：拾光 v23 · 今日截止保底排程 & 闪念库直勾版</div>
             </section>
         </main>
 
@@ -1871,7 +1871,7 @@ input[type="time"].input-field {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v22";
+    const APP_VERSION = "v23";
 
     const MICRO_MOVEMENTS = [
         { id: "mv1", name: "踮脚提踵 30 秒", desc: "坐在椅子上或站起，双脚交替踮脚尖再缓慢放下，促进小腿循环。", scene: "坐姿低调", part: "下肢", sec: "30秒" },
@@ -2502,12 +2502,57 @@ input[type="time"].input-field {
 
         // 2b. Build candidate flexible task queue (skip tasks already done today, deferred, or pinned fixed-point)
         const habits = st.tasks.filter((t) => t.pool === "habit" && !doneTaskIds.has(t.id) && !fixedPointIds.has(t.id) && !isTaskDeferred(t, today));
-        const dueTodayTriggered = st.tasks.filter((t) => t.pool !== "idea" && !t.completed && !doneTaskIds.has(t.id) && !fixedPointIds.has(t.id) && t.startDate === today);
+
+        // Must-include today: tasks triggered today (startDate === today) OR due today/overdue (deadline <= today)
+        const dueTodayTriggered = st.tasks
+            .filter((t) =>
+                t.pool !== "idea" &&
+                !t.completed &&
+                t.status !== "cancelled" &&
+                t.status !== "cleared" &&
+                !doneTaskIds.has(t.id) &&
+                !fixedPointIds.has(t.id) &&
+                !isTaskDeferred(t, today) &&
+                (t.startDate === today || (Boolean(t.deadline) && t.deadline <= today))
+            )
+            .sort((a, b) => {
+                const ad = a.deadline || "9999-99-99";
+                const bd = b.deadline || "9999-99-99";
+                return ad.localeCompare(bd);
+            });
         const dueTodayIds = new Set(dueTodayTriggered.map((t) => t.id));
-        const deadlines = st.tasks
-            .filter((t) => t.pool === "deadline" && !t.completed && !doneTaskIds.has(t.id) && !fixedPointIds.has(t.id) && !isTaskDeferred(t, today) && !dueTodayIds.has(t.id))
+
+        // Future deadlines: sort earliest-first, and prioritize ones that actually fit a remaining window today
+        const futureDeadlinesAll = st.tasks
+            .filter((t) =>
+                t.pool === "deadline" &&
+                !t.completed &&
+                t.status !== "cancelled" &&
+                t.status !== "cleared" &&
+                !doneTaskIds.has(t.id) &&
+                !fixedPointIds.has(t.id) &&
+                !isTaskDeferred(t, today) &&
+                !dueTodayIds.has(t.id)
+            )
+            .sort((a, b) => (a.deadline || "9999-99-99").localeCompare(b.deadline || "9999-99-99"));
+
+        const schedulableFutureDeadlines = futureDeadlinesAll.filter((t) => {
+            const ranges = getPreferredRanges(t.preferredSlot || "work_gap", nowMin, dayEndMin, energy);
+            return ranges.some(([rs, re]) => rs + getEffectiveDuration(t) <= re);
+        });
+        const deadlines = (schedulableFutureDeadlines.length ? schedulableFutureDeadlines : futureDeadlinesAll)
             .slice(0, energy === "low" ? 1 : 2);
-        const wishes = st.tasks.filter((t) => t.pool === "wish" && !t.completed && !doneTaskIds.has(t.id) && !fixedPointIds.has(t.id) && !isTaskDeferred(t, today) && !dueTodayIds.has(t.id));
+
+        const wishes = st.tasks.filter((t) =>
+            t.pool === "wish" &&
+            !t.completed &&
+            t.status !== "cancelled" &&
+            t.status !== "cleared" &&
+            !doneTaskIds.has(t.id) &&
+            !fixedPointIds.has(t.id) &&
+            !isTaskDeferred(t, today) &&
+            !dueTodayIds.has(t.id)
+        );
         const preferredWishes = energy === "low"
             ? wishes.filter((t) => t.category !== "focus")
             : wishes;
@@ -2515,7 +2560,9 @@ input[type="time"].input-field {
 
         let queue = [];
         if (nowMin >= 20 * 60 && energy === "low") {
-            queue.push(...dueTodayTriggered, ...chosenWishes, ...habits.filter((h) => h.category !== "focus"));
+            // Even in low-energy evening mode, NEVER drop today's due tasks or non-focus deadlines!
+            const easyDeadlines = deadlines.filter((d) => d.category !== "focus");
+            queue.push(...dueTodayTriggered, ...easyDeadlines, ...chosenWishes, ...habits.filter((h) => h.category !== "focus"));
         } else {
             queue.push(...dueTodayTriggered, ...habits, ...deadlines, ...chosenWishes);
         }
@@ -3969,6 +4016,7 @@ input[type="time"].input-field {
             const ageDays = daysBetween(t.createdAt || today, today);
             html += `
                 <div class="task-item ${t.completed ? "done" : ""}">
+                    ${t.pool !== "idea" ? `<button type="button" class="check-circle" data-action="complete-pool-task" data-id="${t.id}" title="直接标记完成并归档" aria-label="直接标记完成"></button>` : ""}
                     <div class="task-body">
                         <div class="task-name">${escapeHtml(t.title)}</div>
                         <div class="task-sub">
@@ -4941,7 +4989,72 @@ input[type="time"].input-field {
             if (!task) {
                 return;
             }
-            if (action === "edit-task") {
+            if (action === "complete-pool-task") {
+                const today = getTodayStr();
+                const policy = task.archivePolicy || "keep";
+                const nowObj = new Date();
+                const completedAt = `${String(nowObj.getHours()).padStart(2, "0")}:${String(nowObj.getMinutes()).padStart(2, "0")}`;
+
+                if (policy !== "ephemeral") {
+                    state.history.push({
+                        date: today,
+                        completedAt,
+                        plannedTime: "自主完成",
+                        title: task.title,
+                        category: task.category || "relax",
+                        pool: task.pool || "wish",
+                        duration: task.duration || 15,
+                        status: "completed",
+                        archivePolicy: "keep",
+                        note: task.note || ""
+                    });
+                }
+
+                if (task.canSplit) {
+                    task.progress = 100;
+                }
+                task.doneCount = (task.doneCount || 0) + 1;
+                task.lastDoneDate = today;
+                if (task.title.includes("扇贝") || task.title.includes("单词")) {
+                    state.cet6Words = Math.min(state.cet6Goal, state.cet6Words + 20);
+                }
+                if (task.pool === "deadline" || task.pool === "wish") {
+                    task.completed = true;
+                    task.status = policy === "ephemeral" ? "cleared" : "completed";
+                }
+
+                // Mark matching scheduled item done if already in today's schedule
+                let foundInSched = false;
+                (state.todaySchedule || []).forEach((s) => {
+                    if (s.taskId === task.id && !s.locked) {
+                        s.done = true;
+                        s.doneDate = today;
+                        foundInSched = true;
+                    }
+                });
+                if (!foundInSched && policy !== "ephemeral") {
+                    state.todaySchedule.push({
+                        id: uid("sched"),
+                        taskId: task.id,
+                        slot: slotForMinute(nowObj.getHours() * 60 + nowObj.getMinutes()),
+                        time: completedAt,
+                        sortMin: nowObj.getHours() * 60 + nowObj.getMinutes(),
+                        title: task.title,
+                        category: task.category || "relax",
+                        duration: task.duration || 15,
+                        pool: task.pool,
+                        locked: false,
+                        done: true,
+                        doneDate: today,
+                        postponed: false
+                    });
+                }
+
+                saveState(state);
+                renderAll();
+                syncScheduleToCloud(true);
+                showToast(policy === "ephemeral" ? "已完成并清除 ✓" : "太棒了！已直接打勾并归档进成长账本 ✨");
+            } else if (action === "edit-task") {
                 openEditTaskModal(task);
             } else if (action === "delete-task") {
                 state.tasks = state.tasks.filter((t) => t.id !== id);
