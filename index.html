@@ -1293,13 +1293,23 @@ input[type="time"].input-field {
     gap: 7px;
 }
 
+.wechat-banner {
+    background: #FFF6E5;
+    border-bottom: 1px solid #F0D5A8;
+    color: #8A530B;
+    font-size: 12px;
+    padding: 8px 16px;
+    line-height: 1.45;
+    display: none;
+}
+
     </style>
 </head>
 <body>
     <div class="app-shell">
         <header class="top-bar">
             <div>
-                <h1 class="brand-title">拾光 <span class="version-pill">v23</span></h1>
+                <h1 class="brand-title">拾光 <span class="version-pill">v24</span></h1>
                 <div class="brand-sub" id="todayDateLabel">正在加载日期…</div>
             </div>
             <button type="button" class="mode-badge offline" id="modeBadge" title="点击配置 DeepSeek API">
@@ -1307,6 +1317,9 @@ input[type="time"].input-field {
             </button>
         </header>
 
+        <div class="wechat-banner" id="wechatBanner">
+            ⚠️ 检测到在微信内打开，微信会不定期清空本地缓存。建议右上角「在浏览器打开 → 添加到主屏幕」，或在「设置」开启 GitHub 云端自动备份防丢。
+        </div>
         <main class="main-content">
             <!-- TAB 1: 今日 -->
             <section class="tab-view active" id="view-today">
@@ -1656,17 +1669,21 @@ input[type="time"].input-field {
 
                 <div class="card">
                     <div class="card-title-row">
-                        <h2 class="card-title">数据备份与重置</h2>
-                        <span class="card-hint">本地安全存储</span>
+                        <h2 class="card-title">☁️ 云端全量防丢备份</h2>
+                        <span class="card-hint" id="cloudBackupStatus">改动后自动静默上云</span>
+                    </div>
+                    <div class="inline-row" style="margin-bottom: 10px;">
+                        <button type="button" class="btn btn-primary btn-sm" id="cloudBackupNowBtn">☁️ 立即云端全量备份</button>
+                        <button type="button" class="btn btn-accent btn-sm" id="cloudRestoreBtn">⬇️ 从云端恢复全部数据</button>
                     </div>
                     <div class="inline-row">
-                        <button type="button" class="btn btn-soft btn-sm" id="exportDataBtn">导出备份 JSON</button>
-                        <button type="button" class="btn btn-soft btn-sm" id="importDataBtn">导入备份</button>
+                        <button type="button" class="btn btn-soft btn-sm" id="exportDataBtn">导出 JSON</button>
+                        <button type="button" class="btn btn-soft btn-sm" id="importDataBtn">导入 JSON</button>
                         <button type="button" class="btn btn-soft btn-sm" id="resetDemoBtn" style="color: var(--danger);">重置示例</button>
                     </div>
                     <input type="file" id="importFileInput" accept="application/json" style="display: none;" />
                 </div>
-                <div class="version-footer">当前版本：拾光 v23 · 今日截止保底排程 & 闪念库直勾版</div>
+                <div class="version-footer">当前版本：拾光 v24 · 全量云端防丢自动备份版</div>
             </section>
         </main>
 
@@ -1871,7 +1888,7 @@ input[type="time"].input-field {
     "use strict";
 
     const STORAGE_KEY = "shiguang_app_state_v1";
-    const APP_VERSION = "v23";
+    const APP_VERSION = "v24";
 
     const MICRO_MOVEMENTS = [
         { id: "mv1", name: "踮脚提踵 30 秒", desc: "坐在椅子上或站起，双脚交替踮脚尖再缓慢放下，促进小腿循环。", scene: "坐姿低调", part: "下肢", sec: "30秒" },
@@ -2183,8 +2200,142 @@ input[type="time"].input-field {
         }
     }
 
-    function saveState(nextState) {
+    let _cloudBackupTimer = null;
+
+    function saveState(nextState, skipAutoCloud) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+        if (!skipAutoCloud && nextState && nextState.settings && (nextState.settings.ghToken || "").trim()) {
+            clearTimeout(_cloudBackupTimer);
+            _cloudBackupTimer = setTimeout(() => {
+                backupFullStateToCloud(true);
+            }, 2500);
+        }
+    }
+
+    async function backupFullStateToCloud(silent) {
+        const repo = (state.settings.ghRepo || "znadam/shiguang-sync").trim();
+        const token = (state.settings.ghToken || "").trim();
+        if (!repo || !token) {
+            if (!silent) {
+                showToast("请先在上方填写 GitHub 同步 Token");
+            }
+            return false;
+        }
+        const apiUrl = `https://api.github.com/repos/${repo}/contents/shiguang-backup.json`;
+        const headers = {
+            "Accept": "application/vnd.github+json",
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json"
+        };
+        try {
+            let sha = null;
+            const getResp = await fetch(apiUrl, { method: "GET", headers });
+            if (getResp.ok) {
+                const meta = await getResp.json();
+                sha = meta.sha || null;
+            } else if (getResp.status !== 404) {
+                throw new Error(`HTTP ${getResp.status}`);
+            }
+
+            // Strip secrets before uploading to cloud backup
+            const safeSettings = { ...(state.settings || {}) };
+            delete safeSettings.apiKey;
+            delete safeSettings.ghToken;
+
+            const snapshot = {
+                backupVersion: APP_VERSION,
+                backedUpAt: new Date().toISOString(),
+                data: {
+                    ...state,
+                    settings: safeSettings
+                }
+            };
+
+            const putBody = {
+                message: `backup(shiguang): ${getTodayStr()} full snapshot`,
+                content: utf8ToBase64(JSON.stringify(snapshot, null, 2)),
+                branch: "main"
+            };
+            if (sha) {
+                putBody.sha = sha;
+            }
+
+            const putResp = await fetch(apiUrl, {
+                method: "PUT",
+                headers,
+                body: JSON.stringify(putBody)
+            });
+            if (!putResp.ok) {
+                throw new Error(`HTTP ${putResp.status}`);
+            }
+
+            state.lastCloudBackupAt = snapshot.backedUpAt;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            const statusEl = $("cloudBackupStatus");
+            if (statusEl) {
+                const t = new Date(snapshot.backedUpAt);
+                statusEl.textContent = `☁️ 最近自动备份：${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+            }
+            if (!silent) {
+                showToast("☁️ 全量数据已安全备份到 GitHub 私有库 ✨");
+            }
+            return true;
+        } catch (err) {
+            if (!silent) {
+                showToast(`云端全量备份失败：${err.message}`);
+            }
+            return false;
+        }
+    }
+
+    async function restoreFullStateFromCloud() {
+        const repo = (state.settings.ghRepo || "znadam/shiguang-sync").trim();
+        const token = (state.settings.ghToken || "").trim();
+        if (!repo || !token) {
+            showToast("请先在上方填写 GitHub 同步 Token 再恢复");
+            return false;
+        }
+        const apiUrl = `https://api.github.com/repos/${repo}/contents/shiguang-backup.json`;
+        const headers = {
+            "Accept": "application/vnd.github+json",
+            "Authorization": `Bearer ${token}`
+        };
+        try {
+            showToast("正在从 GitHub 云端拉取全量备份…");
+            const resp = await fetch(apiUrl, { method: "GET", headers });
+            if (resp.status === 404) {
+                showToast("云端还没有备份文件，请先点「立即云端全量备份」");
+                return false;
+            }
+            if (!resp.ok) {
+                throw new Error(`HTTP ${resp.status}`);
+            }
+            const meta = await resp.json();
+            const parsed = JSON.parse(base64ToUtf8(meta.content));
+            if (!parsed || !parsed.data || !Array.isArray(parsed.data.tasks)) {
+                throw new Error("备份文件格式异常");
+            }
+
+            const keepApiKey = state.settings.apiKey || "";
+            const keepGhToken = state.settings.ghToken || "";
+            const keepGhRepo = state.settings.ghRepo || repo;
+
+            state = parsed.data;
+            state.settings = {
+                ...(state.settings || {}),
+                apiKey: keepApiKey,
+                ghToken: keepGhToken,
+                ghRepo: keepGhRepo
+            };
+            state.lastCloudBackupAt = parsed.backedUpAt || new Date().toISOString();
+            saveState(state, true);
+            renderAll();
+            showToast(`✅ 已成功恢复云端全部数据（${(state.tasks || []).length} 条任务 / ${(state.history || []).length} 条成就）`);
+            return true;
+        } catch (err) {
+            showToast(`云端恢复失败：${err.message}`);
+            return false;
+        }
     }
 
     const WEEKDAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"];
@@ -4193,6 +4344,18 @@ input[type="time"].input-field {
             $("gapMoveWindows").value = (state.gapMovement.windows || ["09:00-12:00", "13:30-17:30"]).join(", ");
         }
 
+        const backupStatusEl = $("cloudBackupStatus");
+        if (backupStatusEl) {
+            if (state.lastCloudBackupAt) {
+                const t = new Date(state.lastCloudBackupAt);
+                backupStatusEl.textContent = `☁️ 最近自动备份：${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+            } else if ((state.settings.ghToken || "").trim()) {
+                backupStatusEl.textContent = "已连接云端，改动后自动静默备份";
+            } else {
+                backupStatusEl.textContent = "填上方 GitHub Token 即可自动上云防丢";
+            }
+        }
+
         const listEl = $("boundaryList");
         if (!state.boundaries.length) {
             listEl.innerHTML = `<div class="empty-state">暂无禁区，可在下方添加。</div>`;
@@ -5434,6 +5597,13 @@ input[type="time"].input-field {
         });
 
         // Backup & Reset
+        $("cloudBackupNowBtn")?.addEventListener("click", () => backupFullStateToCloud(false));
+        $("cloudRestoreBtn")?.addEventListener("click", () => {
+            if (window.confirm("确定用 GitHub 云端的最新备份覆盖当前本机数据吗？")) {
+                restoreFullStateFromCloud();
+            }
+        });
+
         $("exportDataBtn").addEventListener("click", () => {
             const blob = new Blob([JSON.stringify(state, null, 4)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
@@ -5515,6 +5685,13 @@ input[type="time"].input-field {
     bindEvents();
     renderAll();
     autoRescheduleOverdue(true);
+
+    if (/MicroMessenger/i.test(navigator.userAgent)) {
+        const wb = $("wechatBanner");
+        if (wb) {
+            wb.style.display = "block";
+        }
+    }
 
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden) {
